@@ -42,15 +42,13 @@ pub struct ReviewedManualFormatting {
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct ManualLeaf(pub String);
 
-impl PolicyFormat for ManualLeaf {
+impl<P> PolicyFormat<P> for ManualLeaf
+where
+    P: RedactionPolicy<Kind: RecursivePolicyKind>,
+{
     type Output = String;
 
-    fn apply_policy_for_formatting<P, M>(&self, _mapper: &M) -> PolicyFormattingOutput<String>
-    where
-        P: RedactionPolicy,
-        P::Kind: RecursivePolicyKind,
-        M: RedactableMapper,
-    {
+    fn apply_policy_for_formatting<M: RedactableMapper>(&self, _mapper: &M) -> PolicyFormattingOutput<String> {
         PolicyFormattingOutput::Value(P::policy().apply_to(&self.0))
     }
 }
@@ -58,15 +56,13 @@ impl PolicyFormat for ManualLeaf {
 #[derive(Debug)]
 pub struct DownstreamBoxLeaf(pub String);
 
-impl PolicyFormat for DownstreamBoxLeaf {
+impl<P> PolicyFormat<P> for DownstreamBoxLeaf
+where
+    P: RedactionPolicy<Kind: RecursivePolicyKind>,
+{
     type Output = String;
 
-    fn apply_policy_for_formatting<P, M>(&self, _mapper: &M) -> PolicyFormattingOutput<String>
-    where
-        P: RedactionPolicy,
-        P::Kind: RecursivePolicyKind,
-        M: RedactableMapper,
-    {
+    fn apply_policy_for_formatting<M: RedactableMapper>(&self, _mapper: &M) -> PolicyFormattingOutput<String> {
         PolicyFormattingOutput::Value(P::policy().apply_to(&self.0))
     }
 }
@@ -81,15 +77,13 @@ pub struct DownstreamBoxFormatting {
 #[derive(Clone, Debug)]
 pub struct LegacyOnlyLeaf(pub String);
 
-impl PolicyFormat for LegacyOnlyLeaf {
+impl<P> PolicyFormat<P> for LegacyOnlyLeaf
+where
+    P: RedactionPolicy<Kind: RecursivePolicyKind>,
+{
     type Output = String;
 
-    fn apply_policy_for_formatting<P, M>(&self, _mapper: &M) -> PolicyFormattingOutput<String>
-    where
-        P: RedactionPolicy,
-        P::Kind: RecursivePolicyKind,
-        M: RedactableMapper,
-    {
+    fn apply_policy_for_formatting<M: RedactableMapper>(&self, _mapper: &M) -> PolicyFormattingOutput<String> {
         PolicyFormattingOutput::Value(P::policy().apply_to(&self.0))
     }
 }
@@ -234,15 +228,13 @@ legacy_formatting_case!(
 #[derive(Clone, Copy, Debug)]
 pub struct CopyManualLeaf(pub u8);
 
-impl PolicyFormat for CopyManualLeaf {
+impl<P> PolicyFormat<P> for CopyManualLeaf
+where
+    P: RedactionPolicy<Kind: RecursivePolicyKind>,
+{
     type Output = u8;
 
-    fn apply_policy_for_formatting<P, M>(&self, _mapper: &M) -> PolicyFormattingOutput<u8>
-    where
-        P: RedactionPolicy,
-        P::Kind: RecursivePolicyKind,
-        M: RedactableMapper,
-    {
+    fn apply_policy_for_formatting<M: RedactableMapper>(&self, _mapper: &M) -> PolicyFormattingOutput<u8> {
         let _ = self.0;
         PolicyFormattingOutput::Value(0)
     }

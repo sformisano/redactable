@@ -1,8 +1,7 @@
 //! Field-level policy dispatch for owned and borrowed generated field shapes.
 
 use crate::{
-    IpAddressPolicyKind, RedactableMapper, RedactionPolicy, ScalarRedaction, SecretPolicyKind,
-    TextPolicyKind,
+    IpAddressPolicyKind, RedactableMapper, RedactionPolicy, SecretPolicyKind, TextPolicyKind,
     redaction::{IpPolicyApplicable, IpPolicyApplicableRef, PolicyApplicable, PolicyApplicableRef},
 };
 
@@ -32,20 +31,20 @@ pub trait PolicyKindField<P: RedactionPolicy, T: Sized> {
 impl<P, T> PolicyKindField<P, T> for TextPolicyKind
 where
     P: RedactionPolicy<Kind = TextPolicyKind>,
-    T: PolicyApplicable,
+    T: PolicyApplicable<P>,
 {
     fn apply_kind<M: RedactableMapper>(value: T, mapper: &M) -> T {
-        value.apply_policy::<P, M>(mapper)
+        value.apply_policy(mapper)
     }
 }
 
 impl<P, T> PolicyKindField<P, T> for SecretPolicyKind
 where
     P: RedactionPolicy<Kind = SecretPolicyKind>,
-    T: PolicyApplicable,
+    T: PolicyApplicable<P>,
 {
     fn apply_kind<M: RedactableMapper>(value: T, mapper: &M) -> T {
-        value.apply_policy::<P, M>(mapper)
+        value.apply_policy(mapper)
     }
 }
 
@@ -82,24 +81,24 @@ pub trait PolicyKindFieldRef<P: RedactionPolicy, T: ?Sized> {
 impl<P, T> PolicyKindFieldRef<P, T> for TextPolicyKind
 where
     P: RedactionPolicy<Kind = TextPolicyKind>,
-    T: PolicyApplicableRef,
+    T: PolicyApplicableRef<P>,
 {
-    type Output = <T as PolicyApplicableRef>::Output;
+    type Output = <T as PolicyApplicableRef<P>>::Output;
 
     fn apply_kind_ref<M: RedactableMapper>(value: &T, mapper: &M) -> Self::Output {
-        value.apply_policy_ref::<P, M>(mapper)
+        value.apply_policy_ref(mapper)
     }
 }
 
 impl<P, T> PolicyKindFieldRef<P, T> for SecretPolicyKind
 where
     P: RedactionPolicy<Kind = SecretPolicyKind>,
-    T: PolicyApplicableRef,
+    T: PolicyApplicableRef<P>,
 {
-    type Output = <T as PolicyApplicableRef>::Output;
+    type Output = <T as PolicyApplicableRef<P>>::Output;
 
     fn apply_kind_ref<M: RedactableMapper>(value: &T, mapper: &M) -> Self::Output {
-        value.apply_policy_ref::<P, M>(mapper)
+        value.apply_policy_ref(mapper)
     }
 }
 
@@ -126,31 +125,3 @@ where
         <P::Kind as PolicyKindFieldRef<P, T>>::apply_kind_ref(self, mapper)
     }
 }
-
-macro_rules! impl_secret_scalar {
-    ($($ty:ty),+ $(,)?) => {$ (
-        impl<P> PolicyKindField<P, $ty> for SecretPolicyKind
-        where
-            P: RedactionPolicy<Kind = SecretPolicyKind>,
-        {
-            fn apply_kind<M: RedactableMapper>(value: $ty, _mapper: &M) -> $ty {
-                ScalarRedaction::redact(value)
-            }
-        }
-
-        impl<P> PolicyKindFieldRef<P, $ty> for SecretPolicyKind
-        where
-            P: RedactionPolicy<Kind = SecretPolicyKind>,
-        {
-            type Output = $ty;
-
-            fn apply_kind_ref<M: RedactableMapper>(value: &$ty, _mapper: &M) -> Self::Output {
-                ScalarRedaction::redact(*value)
-            }
-        }
-    )+ };
-}
-
-impl_secret_scalar!(
-    i8, i16, i32, i64, i128, isize, u8, u16, u32, u64, u128, usize, f32, f64, bool, char,
-);

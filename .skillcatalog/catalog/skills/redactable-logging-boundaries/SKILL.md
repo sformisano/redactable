@@ -9,7 +9,7 @@ metadata:
 ---
 # Redactable Logging Boundaries
 
-For Redactable 0.17, trace the value from its source to the actual output writer.
+For Redactable 0.18, trace the value from its source to the actual output writer.
 Apply a redacted operation or reviewed adapter before sensitive data reaches
 that writer, including error reports and ad hoc diagnostics.
 

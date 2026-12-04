@@ -245,7 +245,7 @@ fn generic_text_policy_with_explicit_public_ip_keys() {
     assert!(display.contains("*****************ue"));
     assert!(!display.contains(CANARY));
 
-    let direct = PolicyApplicable::apply_policy::<CustomIpAddress, _>(
+    let direct = PolicyApplicable::<CustomIpAddress>::apply_policy(
         HashMap::from([(public_key.clone(), CANARY.to_owned())]),
         &PolicyMapper,
     );
@@ -254,7 +254,7 @@ fn generic_text_policy_with_explicit_public_ip_keys() {
 
     let direct_source = BTreeMap::from([(public_key.clone(), CANARY.to_owned())]);
     let direct_ref =
-        PolicyApplicableRef::apply_policy_ref::<CustomIpAddress, _>(&direct_source, &PolicyMapper);
+        PolicyApplicableRef::<CustomIpAddress>::apply_policy_ref(&direct_source, &PolicyMapper);
     assert_eq!(direct_ref[&public_key], "*****************ue");
     assert!(direct_ref.contains_key(&public_key));
 }

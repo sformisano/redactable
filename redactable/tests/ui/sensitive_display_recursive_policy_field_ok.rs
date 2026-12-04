@@ -7,15 +7,13 @@ use redactable::{
 #[derive(Debug)]
 struct Leaf(String);
 
-impl PolicyFormat for Leaf {
+impl<P> PolicyFormat<P> for Leaf
+where
+    P: RedactionPolicy<Kind: RecursivePolicyKind>,
+{
     type Output = String;
 
-    fn apply_policy_for_formatting<P, M>(&self, _mapper: &M) -> PolicyFormattingOutput<String>
-    where
-        P: RedactionPolicy,
-        P::Kind: RecursivePolicyKind,
-        M: RedactableMapper,
-    {
+    fn apply_policy_for_formatting<M: RedactableMapper>(&self, _mapper: &M) -> PolicyFormattingOutput<String> {
         PolicyFormattingOutput::Value(P::policy().apply_to(&self.0))
     }
 }

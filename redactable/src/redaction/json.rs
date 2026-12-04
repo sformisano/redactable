@@ -12,27 +12,23 @@ use super::{
 };
 use crate::policy::{RecursivePolicyKind, RedactionPolicy};
 
-impl PolicyApplicable for Value {
-    fn apply_policy<P, M>(self, _mapper: &M) -> Self
-    where
-        P: RedactionPolicy,
-        P::Kind: RecursivePolicyKind,
-        M: RedactableMapper,
-    {
+impl<P> PolicyApplicable<P> for Value
+where
+    P: RedactionPolicy<Kind: RecursivePolicyKind>,
+{
+    fn apply_policy<M: RedactableMapper>(self, _mapper: &M) -> Self {
         // Supported recursive policies fully redact this opaque leaf to a JSON string.
         Value::String("[REDACTED]".to_string())
     }
 }
 
-impl PolicyApplicableRef for Value {
+impl<P> PolicyApplicableRef<P> for Value
+where
+    P: RedactionPolicy<Kind: RecursivePolicyKind>,
+{
     type Output = Value;
 
-    fn apply_policy_ref<P, M>(&self, _mapper: &M) -> Self::Output
-    where
-        P: RedactionPolicy,
-        P::Kind: RecursivePolicyKind,
-        M: RedactableMapper,
-    {
+    fn apply_policy_ref<M: RedactableMapper>(&self, _mapper: &M) -> Self::Output {
         Value::String("[REDACTED]".to_string())
     }
 }

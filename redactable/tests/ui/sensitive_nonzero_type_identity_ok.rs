@@ -13,39 +13,33 @@ type NonZeroU32 = String;
 #[derive(serde::Serialize)]
 struct NonZeroU64(String);
 
-impl PolicyApplicable for NonZeroU64 {
-    fn apply_policy<P, M>(self, _mapper: &M) -> Self
-    where
-        P: RedactionPolicy,
-        P::Kind: RecursivePolicyKind,
-        M: RedactableMapper,
-    {
+impl<P> PolicyApplicable<P> for NonZeroU64
+where
+    P: RedactionPolicy<Kind: RecursivePolicyKind>,
+{
+    fn apply_policy<M: RedactableMapper>(self, _mapper: &M) -> Self {
         self
     }
 }
 
-impl PolicyApplicableRef for NonZeroU64 {
+impl<P> PolicyApplicableRef<P> for NonZeroU64
+where
+    P: RedactionPolicy<Kind: RecursivePolicyKind>,
+{
     type Output = String;
 
-    fn apply_policy_ref<P, M>(&self, _mapper: &M) -> Self::Output
-    where
-        P: RedactionPolicy,
-        P::Kind: RecursivePolicyKind,
-        M: RedactableMapper,
-    {
+    fn apply_policy_ref<M: RedactableMapper>(&self, _mapper: &M) -> Self::Output {
         "custom-nonzero".into()
     }
 }
 
-impl PolicyFormat for NonZeroU64 {
+impl<P> PolicyFormat<P> for NonZeroU64
+where
+    P: RedactionPolicy<Kind: RecursivePolicyKind>,
+{
     type Output = String;
 
-    fn apply_policy_for_formatting<P, M>(&self, _mapper: &M) -> PolicyFormattingOutput<String>
-    where
-        P: RedactionPolicy,
-        P::Kind: RecursivePolicyKind,
-        M: RedactableMapper,
-    {
+    fn apply_policy_for_formatting<M: RedactableMapper>(&self, _mapper: &M) -> PolicyFormattingOutput<String> {
         PolicyFormattingOutput::Value("custom-nonzero".into())
     }
 }

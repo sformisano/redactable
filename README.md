@@ -38,12 +38,12 @@ types and logging adapters.
 
 ### Quick examples
 
-These examples use the 0.17 series and require Rust 1.97 or later.
+These examples use the 0.18 series and require Rust 1.97 or later.
 The structured example also uses Serde to make the redacted value serializable:
 
 ```toml
 [dependencies]
-redactable = "0.17"
+redactable = "0.18"
 serde = { version = "1", features = ["derive"] }
 ```
 
@@ -395,7 +395,8 @@ own fields, the choice depends on whether you own the type:
 ### The `#[sensitive(Policy)]` attribute
 
 `#[sensitive(Policy)]` tells the derive how to transform a field. The policy
-also applies through supported containers, such as an `Option<String>`:
+also applies through supported containers. For example, `#[sensitive(Secret)]`
+on a credential of type `Vec<u8>` replaces each byte with zero and retains its length.
 
 - `#[sensitive(Secret)]` on scalars: replaces the value with a default (0, false, `'*'`)
 - `#[sensitive(Secret)]` on strings: replaces with `"[REDACTED]"`
@@ -690,7 +691,7 @@ the result into the template:
 - `#[sensitive(Secret)]` on strings: replaces with `"[REDACTED]"`
 - `#[sensitive(Secret)]` on scalars: replaces with the default value (`0`, `false`, `'*'`)
 - `#[sensitive(Policy)]` on strings: applies the policy's redaction rules
-- `#[sensitive(Policy)]` on containers such as `Option<String>` or `Vec<String>`: applies the policy to each contained string, then formats the redacted container in the template
+- `#[sensitive(Policy)]` on containers such as `Option<String>` or `Vec<String>`: formats the container after applying the policy to its leaves. Under `Secret`, a byte sequence such as `[41, 42]` renders as `[0, 0]`
 
 ```rust
 use redactable::{Email, RedactableWithFormatter, Secret, SensitiveDisplay};
@@ -1150,7 +1151,7 @@ the message under `msg` and all named fields under `data`.
 
 ```toml
 [dependencies]
-redactable = { version = "0.17", features = ["log"] }
+redactable = { version = "0.18", features = ["log"] }
 flexi_logger = { version = "0.31", default-features = false, features = ["kv"] }
 log = { version = "0.4", features = ["kv_serde"] }
 serde = { version = "1", features = ["derive"] }
@@ -1242,7 +1243,7 @@ This example writes them through a JSON drain.
 
 ```toml
 [dependencies]
-redactable = { version = "0.17", features = ["slog"] }
+redactable = { version = "0.18", features = ["slog"] }
 serde = { version = "1", features = ["derive"] }
 slog = "2.8"
 slog-json = { version = "2.6", features = ["nested-values"] }
@@ -1328,7 +1329,7 @@ For an existing native `tracing::info!` call that needs redacted
 
 ```toml
 [dependencies]
-redactable = { version = "0.17", features = ["tracing"] }
+redactable = { version = "0.18", features = ["tracing"] }
 serde = { version = "1", features = ["derive"] }
 tracing = "0.1"
 ```
@@ -1372,7 +1373,7 @@ implementation and passes the redacted value to `tracing::field::valuable`.
 
 ```toml
 [dependencies]
-redactable = { version = "0.17", features = ["tracing-valuable"] }
+redactable = { version = "0.18", features = ["tracing-valuable"] }
 serde = { version = "1", features = ["derive"] }
 tracing = "0.1"
 valuable = { version = "0.1", features = ["derive"] }

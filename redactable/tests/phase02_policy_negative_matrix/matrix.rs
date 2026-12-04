@@ -6,13 +6,13 @@ use std::{
 
 use tempfile::{Builder, TempDir};
 
-pub(crate) const EXPECTED_NEGATIVE_CELLS: usize = 938;
-pub(crate) const EXPECTED_GRID_FINGERPRINT: u64 = 0x5fc6_befe_c3d9_4865;
+pub(crate) const EXPECTED_NEGATIVE_CELLS: usize = 950;
+pub(crate) const EXPECTED_GRID_FINGERPRINT: u64 = 0x365bdd353ad1febf;
 const EXPECTED_POSITIVE_CONTROLS: usize = 8;
 const EXPECTED_POSITIVE_FINGERPRINT: u64 = 0xa393_7d01_0e4c_a5c1;
 // The four structural custom-policy controls explicitly declare IP keys public.
 // Their display-only counterparts exercise the borrowed formatter with raw IP keys.
-const EXPECTED_POSITIVE_SOURCE_FINGERPRINT: u64 = 0xd508_1d26_1d80_cd2c;
+const EXPECTED_POSITIVE_SOURCE_FINGERPRINT: u64 = 0xd99f_cae5_4cc6_b144;
 
 pub(crate) const REQUIRED_POSITIVE_CONTROLS: &[(&str, &str, &str)] = &[
     (
@@ -196,7 +196,7 @@ fn push_reject(
 }
 
 pub(crate) fn negative_source() -> (String, Vec<MatrixCell>) {
-    let mut source = r#"use safe::{IpAddress, Redactable, RedactableWithFormatter, Secret, Sensitive, SensitiveDisplay};
+    let mut source = r#"use safe::{IpAddress, Redactable, RedactableWithFormatter, Token, Sensitive, SensitiveDisplay};
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)] struct NegativeCustomMapKey(String);
 type NegativeNestedTextKeyMap = Option<std::collections::HashMap<String, String>>;
 macro_rules! grouped_sensitive {
@@ -217,9 +217,9 @@ macro_rules! grouped_display {
                 push_reject(
                     &mut source,
                     &mut cells,
-                    &format!("Secret{identity}{family}{derive}"),
+                    &format!("Token{identity}{family}{derive}"),
                     &field_type,
-                    &policy_path("Secret", index),
+                    &policy_path("Token", index),
                     display,
                 );
                 index += 1;
@@ -229,12 +229,32 @@ macro_rules! grouped_display {
             push_reject(
                 &mut source,
                 &mut cells,
-                &format!("Secret{identity}RecursiveAlias{derive}"),
+                &format!("Token{identity}RecursiveAlias{derive}"),
                 &format!("Option<NegativeAlias{identity}>"),
-                &policy_path("Secret", index),
+                &policy_path("Token", index),
                 display,
             );
             index += 1;
+        }
+    }
+
+    for (name, ty) in [
+        ("NestedNonzero", "Option<Vec<std::num::NonZeroU8>>"),
+        ("Tuple", "(u8, bool)"),
+        ("Mutex", "std::sync::Mutex<u8>"),
+        ("RwLock", "std::sync::RwLock<u8>"),
+        ("HashSetFloat", "std::collections::HashSet<f32>"),
+        ("BTreeSetFloat", "std::collections::BTreeSet<f64>"),
+    ] {
+        for (derive, display) in [("Sensitive", false), ("Display", true)] {
+            push_reject(
+                &mut source,
+                &mut cells,
+                &format!("Secret{name}{derive}"),
+                ty,
+                "safe::Secret",
+                display,
+            );
         }
     }
 
@@ -433,6 +453,18 @@ pub(crate) fn positive_source() -> String {
     let mut source = "use safe::{IpAddress, Redactable, RedactableWithFormatter, Secret, Sensitive, SensitiveDisplay};\n".to_owned();
     for &(identity, scalar) in SCALARS {
         source.push_str(&format!("type Alias{identity} = {scalar};\n"));
+        for (family, ty) in recursive_families(&format!("Alias{identity}"), false) {
+            // Standard float elements cannot satisfy set equality and ordering bounds.
+            if matches!(scalar, "f32" | "f64") && matches!(family, "HashSet" | "BTreeSet") {
+                continue;
+            }
+            source.push_str(&format!(
+                "#[derive(Clone, Sensitive, serde::Serialize)] struct Secret{identity}{family} {{ #[sensitive(safe::Secret)] #[serde(skip)] value: {ty} }}\n"
+            ));
+            source.push_str(&format!(
+                "#[derive(SensitiveDisplay)] #[error(\"{{value}} {{value:?}}\")] struct Secret{identity}{family}Display {{ #[sensitive(safe::Secret)] value: {ty} }}\n"
+            ));
+        }
         for (path_name, policy) in [
             ("Short", "Secret".to_owned()),
             ("Renamed", "safe::Secret".to_owned()),

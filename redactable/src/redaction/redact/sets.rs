@@ -24,75 +24,60 @@ use super::core::{
 // **Warning**: Sets may shrink after redaction. If multiple distinct values redact
 // to the same string (e.g., all to `"[REDACTED]"`), the resulting set will have
 // fewer elements. If cardinality matters, use `Vec` instead.
-impl<T, S> PolicyApplicable for HashSet<T, S>
+impl<P, T, S> PolicyApplicable<P> for HashSet<T, S>
 where
-    T: PolicyApplicable + Hash + Eq,
+    P: RedactionPolicy<Kind: RecursivePolicyKind>,
+    T: PolicyApplicable<P> + Hash + Eq,
     S: BuildHasher + Clone,
 {
-    fn apply_policy<P, M>(self, mapper: &M) -> Self
-    where
-        P: RedactionPolicy,
-        P::Kind: RecursivePolicyKind,
-        M: RedactableMapper,
-    {
+    fn apply_policy<M: RedactableMapper>(self, mapper: &M) -> Self {
         let hasher = self.hasher().clone();
         let mut result = HashSet::with_capacity_and_hasher(self.len(), hasher);
-        result.extend(self.into_iter().map(|v| v.apply_policy::<P, M>(mapper)));
+        result.extend(self.into_iter().map(|v| v.apply_policy(mapper)));
         result
     }
 }
 
-impl<T> PolicyApplicable for BTreeSet<T>
+impl<P, T> PolicyApplicable<P> for BTreeSet<T>
 where
-    T: PolicyApplicable + Ord,
+    P: RedactionPolicy<Kind: RecursivePolicyKind>,
+    T: PolicyApplicable<P> + Ord,
 {
-    fn apply_policy<P, M>(self, mapper: &M) -> Self
-    where
-        P: RedactionPolicy,
-        P::Kind: RecursivePolicyKind,
-        M: RedactableMapper,
-    {
-        self.into_iter()
-            .map(|v| v.apply_policy::<P, M>(mapper))
-            .collect()
+    fn apply_policy<M: RedactableMapper>(self, mapper: &M) -> Self {
+        self.into_iter().map(|v| v.apply_policy(mapper)).collect()
     }
 }
 
-impl<T, S> PolicyApplicableRef for HashSet<T, S>
+impl<P, T, S> PolicyApplicableRef<P> for HashSet<T, S>
 where
-    T: PolicyApplicableRef,
+    P: RedactionPolicy<Kind: RecursivePolicyKind>,
+    T: PolicyApplicableRef<P>,
     T::Output: Hash + Eq,
     S: BuildHasher + Clone,
 {
     type Output = HashSet<T::Output, S>;
 
-    fn apply_policy_ref<P, M>(&self, mapper: &M) -> Self::Output
-    where
-        P: RedactionPolicy,
-        P::Kind: RecursivePolicyKind,
-        M: RedactableMapper,
-    {
+    fn apply_policy_ref<M: RedactableMapper>(&self, mapper: &M) -> Self::Output {
         let hasher = self.hasher().clone();
         let mut result = HashSet::with_capacity_and_hasher(self.len(), hasher);
-        result.extend(self.iter().map(|v| v.apply_policy_ref::<P, M>(mapper)));
+        result.extend(self.iter().map(|v| v.apply_policy_ref(mapper)));
         result
     }
 }
 
-impl<T, S> PolicyFormat for HashSet<T, S>
+impl<P, T, S> PolicyFormat<P> for HashSet<T, S>
 where
-    T: PolicyFormat,
+    P: RedactionPolicy<Kind: RecursivePolicyKind>,
+    T: PolicyFormat<P>,
     T::Output: Hash + Eq,
     S: BuildHasher,
 {
     type Output = HashSet<T::Output>;
 
-    fn apply_policy_for_formatting<P, M>(&self, mapper: &M) -> PolicyFormattingOutput<Self::Output>
-    where
-        P: RedactionPolicy,
-        P::Kind: RecursivePolicyKind,
-        M: RedactableMapper,
-    {
+    fn apply_policy_for_formatting<M: RedactableMapper>(
+        &self,
+        mapper: &M,
+    ) -> PolicyFormattingOutput<Self::Output> {
         let mut result = HashSet::with_capacity(self.len());
         for value in self {
             match apply_child_policy_ref_for_formatting::<P, _, M>(value, mapper) {
@@ -106,38 +91,31 @@ where
     }
 }
 
-impl<T> PolicyApplicableRef for BTreeSet<T>
+impl<P, T> PolicyApplicableRef<P> for BTreeSet<T>
 where
-    T: PolicyApplicableRef,
+    P: RedactionPolicy<Kind: RecursivePolicyKind>,
+    T: PolicyApplicableRef<P>,
     T::Output: Ord,
 {
     type Output = BTreeSet<T::Output>;
 
-    fn apply_policy_ref<P, M>(&self, mapper: &M) -> Self::Output
-    where
-        P: RedactionPolicy,
-        P::Kind: RecursivePolicyKind,
-        M: RedactableMapper,
-    {
-        self.iter()
-            .map(|v| v.apply_policy_ref::<P, M>(mapper))
-            .collect()
+    fn apply_policy_ref<M: RedactableMapper>(&self, mapper: &M) -> Self::Output {
+        self.iter().map(|v| v.apply_policy_ref(mapper)).collect()
     }
 }
 
-impl<T> PolicyFormat for BTreeSet<T>
+impl<P, T> PolicyFormat<P> for BTreeSet<T>
 where
-    T: PolicyFormat,
+    P: RedactionPolicy<Kind: RecursivePolicyKind>,
+    T: PolicyFormat<P>,
     T::Output: Ord,
 {
     type Output = BTreeSet<T::Output>;
 
-    fn apply_policy_for_formatting<P, M>(&self, mapper: &M) -> PolicyFormattingOutput<Self::Output>
-    where
-        P: RedactionPolicy,
-        P::Kind: RecursivePolicyKind,
-        M: RedactableMapper,
-    {
+    fn apply_policy_for_formatting<M: RedactableMapper>(
+        &self,
+        mapper: &M,
+    ) -> PolicyFormattingOutput<Self::Output> {
         collect_policy_formatting(
             self.iter()
                 .map(|value| apply_child_policy_ref_for_formatting::<P, _, M>(value, mapper)),

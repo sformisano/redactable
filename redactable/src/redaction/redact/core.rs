@@ -239,13 +239,14 @@ where
 ///
 /// This trait enables `#[sensitive(Policy)]` to work on nested wrapper types
 /// like `Option<Vec<String>>` by recursively delegating through each wrapper layer
-/// until reaching a leaf type that implements [`SensitiveWithPolicy`].
+/// until reaching a leaf that supports the selected policy.
 ///
 /// ## Implementors
 ///
 /// - **Wrapper types** (`Option`, `Vec`, `VecDeque`, arrays, `Box`, maps, sets):
 ///   Recursively apply to contents
-/// - **Leaf types** (`String`, `Cow<str>`): Apply the redaction policy directly
+/// - **Leaf types**: Strings and opaque JSON values support recursive policies.
+///   Primitive scalar leaves require the secret policy kind.
 ///
 /// ## Example
 ///
@@ -272,21 +273,20 @@ where
 #[diagnostic::on_unimplemented(
     message = "`{Self}` cannot have a policy applied",
     label = "this type doesn't support redaction policies",
-    note = "policies work on String, Cow<str>, and containers of these types",
+    note = "text policies work on strings and their containers; Secret also masks supported primitive scalars",
     note = "for custom values, implement `SensitiveWithPolicy<YourPolicy>` and wrap them in `SensitiveValue<T, YourPolicy>`"
 )]
 #[doc(hidden)]
-pub trait PolicyApplicable {
+pub trait PolicyApplicable<P: RedactionPolicy>
+where
+    P::Kind: RecursivePolicyKind,
+{
     /// Applies a redaction policy through the type structure.
     ///
     /// For wrapper types, this recursively applies to inner values.
     /// For leaf types, this applies the policy directly.
     #[must_use]
-    fn apply_policy<P, M>(self, mapper: &M) -> Self
-    where
-        P: RedactionPolicy,
-        P::Kind: RecursivePolicyKind,
-        M: RedactableMapper;
+    fn apply_policy<M: RedactableMapper>(self, mapper: &M) -> Self;
 }
 
 /// A type that can have a redaction policy applied recursively by reference.
@@ -296,17 +296,16 @@ pub trait PolicyApplicable {
 /// The [`apply_policy_ref`] function uses this projection. For template
 /// formatting, implement [`PolicyFormat`] instead.
 #[doc(hidden)]
-pub trait PolicyApplicableRef {
+pub trait PolicyApplicableRef<P: RedactionPolicy>
+where
+    P::Kind: RecursivePolicyKind,
+{
     /// The redacted output type.
     type Output;
 
     /// Applies a redaction policy through the type structure by reference.
     #[must_use]
-    fn apply_policy_ref<P, M>(&self, mapper: &M) -> Self::Output
-    where
-        P: RedactionPolicy,
-        P::Kind: RecursivePolicyKind,
-        M: RedactableMapper;
+    fn apply_policy_ref<M: RedactableMapper>(&self, mapper: &M) -> Self::Output;
 }
 
 // =============================================================================
@@ -416,16 +415,14 @@ impl<T: Debug> Debug for PolicyFormattingOutput<T> {
 ///     }
 /// }
 ///
-/// impl PolicyFormat for AccountNumber {
+/// impl<P: RedactionPolicy<Kind: RecursivePolicyKind>> PolicyFormat<P> for AccountNumber {
 ///     type Output = RedactedAccount;
 ///
-///     fn apply_policy_for_formatting<P, M>(
+///     fn apply_policy_for_formatting<M>(
 ///         &self,
 ///         _mapper: &M,
 ///     ) -> PolicyFormattingOutput<RedactedAccount>
 ///     where
-///         P: RedactionPolicy,
-///         P::Kind: RecursivePolicyKind,
 ///         M: RedactableMapper,
 ///     {
 ///         PolicyFormattingOutput::Value(RedactedAccount(P::policy().apply_to(&self.0)))
@@ -456,29 +453,30 @@ impl<T: Debug> Debug for PolicyFormattingOutput<T> {
     note = "for a generic field, declare `T: PolicyDisplay<P>` for `{{}}` or `T: PolicyDebug<P>` for `{{:?}}`",
     note = "for a custom leaf type, implement `redactable::PolicyFormat`"
 )]
-pub trait PolicyFormat {
+pub trait PolicyFormat<P: RedactionPolicy>
+where
+    P::Kind: RecursivePolicyKind,
+{
     /// Already-redacted output rendered by the template placeholder.
     type Output;
 
     /// Applies a redaction policy through the type structure by reference.
     ///
     /// Return already-redacted data and propagate a child's `Borrowed` state.
-    fn apply_policy_for_formatting<P, M>(&self, mapper: &M) -> PolicyFormattingOutput<Self::Output>
-    where
-        P: RedactionPolicy,
-        P::Kind: RecursivePolicyKind,
-        M: RedactableMapper;
+    fn apply_policy_for_formatting<M: RedactableMapper>(
+        &self,
+        mapper: &M,
+    ) -> PolicyFormattingOutput<Self::Output>;
 }
 
 pub(super) fn apply_child_policy_ref_for_formatting<P, T, M>(
     value: &T,
     mapper: &M,
-) -> PolicyFormattingOutput<<T as PolicyFormat>::Output>
+) -> PolicyFormattingOutput<<T as PolicyFormat<P>>::Output>
 where
-    P: RedactionPolicy,
-    P::Kind: RecursivePolicyKind,
-    T: PolicyFormat,
+    P: RedactionPolicy<Kind: RecursivePolicyKind>,
+    T: PolicyFormat<P>,
     M: RedactableMapper,
 {
-    value.apply_policy_for_formatting::<P, M>(mapper)
+    value.apply_policy_for_formatting(mapper)
 }

@@ -9,7 +9,7 @@ metadata:
 ---
 # Redactable Wrappers And Escape Hatches
 
-For Redactable 0.17, choose a wrapper to express a disclosure decision, not to
+For Redactable 0.18, choose a wrapper to express a disclosure decision, not to
 hide a trait error. A bypass is an explicit public-data assertion.
 
 ## Keep a policy with a leaf when needed

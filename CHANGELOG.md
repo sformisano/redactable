@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.18.0 - 2026-12-04
+
+`#[sensitive(Secret)]` now masks supported scalar leaves inside options,
+sequences, arrays, results, maps, sets and policy-capable wrappers. A byte
+vector retains its length and contains zeros in diagnostics. Maps retain
+public keys and mask values. Elements that redact equally collapse in sets.
+Raw Serde output still carries the original values.
+
+### Migration from 0.17
+
+Custom recursive projections now name the policy on `PolicyFormat<P>`,
+`PolicyApplicable<P>` and `PolicyApplicableRef<P>`. Move the policy parameter
+and its bounds from the method to the impl. Use
+`P: RedactionPolicy<Kind: RecursivePolicyKind>` to support both recursive
+policy kinds. For a direct trait call, use
+`PolicyApplicable::<Secret>::apply_policy(value, mapper)`. The field attribute
+and the public `apply_policy::<P, _>` and `apply_policy_ref::<P, _>` helpers
+keep their existing syntax.
+
 ## 0.17.0 - 2026-11-28
 
 ### Breaking changes
