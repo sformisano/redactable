@@ -18,38 +18,37 @@ struct SimulatedBorrowConflict {
 
 const SIMULATED_BORROW_CONFLICT: SimulatedBorrowConflict = SimulatedBorrowConflict { _non_zst: 0 };
 
-impl PolicyApplicableRef for SimulatedBorrowConflict {
+impl<P> PolicyApplicableRef<P> for SimulatedBorrowConflict
+where
+    P: RedactionPolicy<Kind: RecursivePolicyKind>,
+{
     type Output = &'static str;
 
-    fn apply_policy_ref<P, M>(&self, _mapper: &M) -> Self::Output
-    where
-        P: RedactionPolicy,
-        P::Kind: RecursivePolicyKind,
-        M: RedactableMapper,
-    {
+    fn apply_policy_ref<M: RedactableMapper>(&self, _mapper: &M) -> Self::Output {
         "[REDACTED]"
     }
 }
 
-impl PolicyFormat for SimulatedBorrowConflict {
+impl<P> PolicyFormat<P> for SimulatedBorrowConflict
+where
+    P: RedactionPolicy<Kind: RecursivePolicyKind>,
+{
     type Output = &'static str;
 
-    fn apply_policy_for_formatting<P, M>(&self, _mapper: &M) -> PolicyFormattingOutput<Self::Output>
-    where
-        P: RedactionPolicy,
-        P::Kind: RecursivePolicyKind,
-        M: RedactableMapper,
-    {
+    fn apply_policy_for_formatting<M: RedactableMapper>(
+        &self,
+        _mapper: &M,
+    ) -> PolicyFormattingOutput<Self::Output> {
         PolicyFormattingOutput::Borrowed
     }
 }
 
 fn assert_formatting_conflict_propagates<T>(value: &T)
 where
-    T: PolicyFormat,
+    T: PolicyFormat<Secret>,
 {
     assert!(matches!(
-        value.apply_policy_for_formatting::<Secret, _>(&PolicyMapper),
+        PolicyFormat::<Secret>::apply_policy_for_formatting(value, &PolicyMapper),
         PolicyFormattingOutput::Borrowed
     ));
 }

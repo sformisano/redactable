@@ -47,10 +47,10 @@ error[E0277]: `IpAddr` is not a supported map key for this IP-address policy
    = note: required for `HashMap<IpAddr, String>` to implement `redactable::__private::IpPolicyApplicableRef<IpAddress>`
 
 error[E0277]: `IpAddressPolicyKind` cannot use recursive policy traversal
-  --> tests/ui/legacy_ip_policy_bypasses_rejected.rs:20:46
+  --> tests/ui/legacy_ip_policy_bypasses_rejected.rs:20:32
    |
-20 |     let _ = PolicyApplicable::apply_policy::<IpAddress, _>(value, &PolicyMapper);
-   |                                              ^^^^^^^^^ the trait `RecursivePolicyKind` is not implemented for `IpAddressPolicyKind`
+20 |     let _ = PolicyApplicable::<IpAddress>::apply_policy(value, &PolicyMapper);
+   |                                ^^^^^^^^^ the trait `RecursivePolicyKind` is not implemented for `IpAddressPolicyKind`
    |
    = note: use `apply_policy` or `apply_policy_ref` for kind-aware dispatch; inside IP containers wrap typed values in `SensitiveValue<T, IpAddress>`
 help: the following other types implement trait `RecursivePolicyKind`
@@ -63,17 +63,35 @@ help: the following other types implement trait `RecursivePolicyKind`
 note: required by a bound in `redactable::PolicyApplicable::apply_policy`
   --> src/redaction/redact/core.rs
    |
-   |     fn apply_policy<P, M>(self, mapper: &M) -> Self
-   |        ------------ required by a bound in this associated function
+   |     P::Kind: RecursivePolicyKind,
+   |              ^^^^^^^^^^^^^^^^^^^ required by this bound in `PolicyApplicable::apply_policy`
 ...
-   |         P::Kind: RecursivePolicyKind,
-   |                  ^^^^^^^^^^^^^^^^^^^ required by this bound in `PolicyApplicable::apply_policy`
+   |     fn apply_policy<M: RedactableMapper>(self, mapper: &M) -> Self;
+   |        ------------ required by a bound in this associated function
 
 error[E0277]: `IpAddressPolicyKind` cannot use recursive policy traversal
-  --> tests/ui/legacy_ip_policy_bypasses_rejected.rs:24:53
+  --> tests/ui/legacy_ip_policy_bypasses_rejected.rs:20:57
    |
-24 |     let _ = PolicyApplicableRef::apply_policy_ref::<IpAddress, _>(value, &PolicyMapper);
-   |                                                     ^^^^^^^^^ the trait `RecursivePolicyKind` is not implemented for `IpAddressPolicyKind`
+20 |     let _ = PolicyApplicable::<IpAddress>::apply_policy(value, &PolicyMapper);
+   |             ------------------------------------------- ^^^^^ the trait `RecursivePolicyKind` is not implemented for `IpAddressPolicyKind`
+   |             |
+   |             required by a bound introduced by this call
+   |
+   = note: use `apply_policy` or `apply_policy_ref` for kind-aware dispatch; inside IP containers wrap typed values in `SensitiveValue<T, IpAddress>`
+help: the following other types implement trait `RecursivePolicyKind`
+  --> src/policy/policies.rs
+   |
+   | impl RecursivePolicyKind for TextPolicyKind {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `TextPolicyKind`
+   | impl RecursivePolicyKind for SecretPolicyKind {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `SecretPolicyKind`
+   = note: required for `HashMap<BypassRedaction<IpAddr>, String>` to implement `redactable::PolicyApplicable<IpAddress>`
+
+error[E0277]: `IpAddressPolicyKind` cannot use recursive policy traversal
+  --> tests/ui/legacy_ip_policy_bypasses_rejected.rs:24:35
+   |
+24 |     let _ = PolicyApplicableRef::<IpAddress>::apply_policy_ref(value, &PolicyMapper);
+   |                                   ^^^^^^^^^ the trait `RecursivePolicyKind` is not implemented for `IpAddressPolicyKind`
    |
    = note: use `apply_policy` or `apply_policy_ref` for kind-aware dispatch; inside IP containers wrap typed values in `SensitiveValue<T, IpAddress>`
 help: the following other types implement trait `RecursivePolicyKind`
@@ -86,8 +104,42 @@ help: the following other types implement trait `RecursivePolicyKind`
 note: required by a bound in `redactable::PolicyApplicableRef::apply_policy_ref`
   --> src/redaction/redact/core.rs
    |
-   |     fn apply_policy_ref<P, M>(&self, mapper: &M) -> Self::Output
-   |        ---------------- required by a bound in this associated function
+   |     P::Kind: RecursivePolicyKind,
+   |              ^^^^^^^^^^^^^^^^^^^ required by this bound in `PolicyApplicableRef::apply_policy_ref`
 ...
-   |         P::Kind: RecursivePolicyKind,
-   |                  ^^^^^^^^^^^^^^^^^^^ required by this bound in `PolicyApplicableRef::apply_policy_ref`
+   |     fn apply_policy_ref<M: RedactableMapper>(&self, mapper: &M) -> Self::Output;
+   |        ---------------- required by a bound in this associated function
+
+error[E0277]: `IpAddressPolicyKind` cannot use recursive policy traversal
+  --> tests/ui/legacy_ip_policy_bypasses_rejected.rs:24:64
+   |
+24 |     let _ = PolicyApplicableRef::<IpAddress>::apply_policy_ref(value, &PolicyMapper);
+   |             -------------------------------------------------- ^^^^^ the trait `RecursivePolicyKind` is not implemented for `IpAddressPolicyKind`
+   |             |
+   |             required by a bound introduced by this call
+   |
+   = note: use `apply_policy` or `apply_policy_ref` for kind-aware dispatch; inside IP containers wrap typed values in `SensitiveValue<T, IpAddress>`
+help: the following other types implement trait `RecursivePolicyKind`
+  --> src/policy/policies.rs
+   |
+   | impl RecursivePolicyKind for TextPolicyKind {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `TextPolicyKind`
+   | impl RecursivePolicyKind for SecretPolicyKind {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `SecretPolicyKind`
+   = note: required for `HashMap<BypassRedaction<IpAddr>, String>` to implement `redactable::PolicyApplicableRef<IpAddress>`
+
+error[E0277]: `IpAddressPolicyKind` cannot use recursive policy traversal
+  --> tests/ui/legacy_ip_policy_bypasses_rejected.rs:24:13
+   |
+24 |     let _ = PolicyApplicableRef::<IpAddress>::apply_policy_ref(value, &PolicyMapper);
+   |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ the trait `RecursivePolicyKind` is not implemented for `IpAddressPolicyKind`
+   |
+   = note: use `apply_policy` or `apply_policy_ref` for kind-aware dispatch; inside IP containers wrap typed values in `SensitiveValue<T, IpAddress>`
+help: the following other types implement trait `RecursivePolicyKind`
+  --> src/policy/policies.rs
+   |
+   | impl RecursivePolicyKind for TextPolicyKind {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `TextPolicyKind`
+   | impl RecursivePolicyKind for SecretPolicyKind {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `SecretPolicyKind`
+   = note: required for `HashMap<BypassRedaction<IpAddr>, String>` to implement `redactable::PolicyApplicableRef<IpAddress>`

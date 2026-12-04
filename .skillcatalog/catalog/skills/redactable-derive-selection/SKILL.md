@@ -9,7 +9,7 @@ metadata:
 ---
 # Redactable Derive Selection
 
-For Redactable 0.17, choose from the output the caller needs and the containing
+For Redactable 0.18, choose from the output the caller needs and the containing
 types that must use it. Do not select a derive merely to satisfy a trait error.
 
 ## Choose the smallest sufficient output

@@ -17,11 +17,11 @@ fn reference_free_function(value: &IpMap) {
 }
 
 fn consuming_direct_method(value: HashMap<redactable::BypassRedaction<IpAddr>, String>) {
-    let _ = PolicyApplicable::apply_policy::<IpAddress, _>(value, &PolicyMapper);
+    let _ = PolicyApplicable::<IpAddress>::apply_policy(value, &PolicyMapper);
 }
 
 fn reference_direct_method(value: &HashMap<redactable::BypassRedaction<IpAddr>, String>) {
-    let _ = PolicyApplicableRef::apply_policy_ref::<IpAddress, _>(value, &PolicyMapper);
+    let _ = PolicyApplicableRef::<IpAddress>::apply_policy_ref(value, &PolicyMapper);
 }
 
 fn main() {}

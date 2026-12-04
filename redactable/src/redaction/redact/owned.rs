@@ -24,135 +24,101 @@ use super::core::{PolicyApplicable, RedactableMapper};
 // PolicyApplicable: Recursive implementations (wrapper types)
 // =============================================================================
 
-impl<T: PolicyApplicable> PolicyApplicable for Option<T> {
-    fn apply_policy<P, M>(self, mapper: &M) -> Self
-    where
-        P: RedactionPolicy,
-        P::Kind: RecursivePolicyKind,
-        M: RedactableMapper,
-    {
-        self.map(|v| v.apply_policy::<P, M>(mapper))
-    }
-}
-
-impl<T: PolicyApplicable> PolicyApplicable for Vec<T> {
-    fn apply_policy<P, M>(self, mapper: &M) -> Self
-    where
-        P: RedactionPolicy,
-        P::Kind: RecursivePolicyKind,
-        M: RedactableMapper,
-    {
-        self.into_iter()
-            .map(|v| v.apply_policy::<P, M>(mapper))
-            .collect()
-    }
-}
-
-impl<T: PolicyApplicable> PolicyApplicable for VecDeque<T> {
-    fn apply_policy<P, M>(self, mapper: &M) -> Self
-    where
-        P: RedactionPolicy,
-        P::Kind: RecursivePolicyKind,
-        M: RedactableMapper,
-    {
-        self.into_iter()
-            .map(|v| v.apply_policy::<P, M>(mapper))
-            .collect()
-    }
-}
-
-impl<T: PolicyApplicable, const N: usize> PolicyApplicable for [T; N] {
-    fn apply_policy<P, M>(self, mapper: &M) -> Self
-    where
-        P: RedactionPolicy,
-        P::Kind: RecursivePolicyKind,
-        M: RedactableMapper,
-    {
-        self.map(|v| v.apply_policy::<P, M>(mapper))
-    }
-}
-
-impl<T: PolicyApplicable> PolicyApplicable for Box<T> {
-    fn apply_policy<P, M>(self, mapper: &M) -> Self
-    where
-        P: RedactionPolicy,
-        P::Kind: RecursivePolicyKind,
-        M: RedactableMapper,
-    {
-        Box::new((*self).apply_policy::<P, M>(mapper))
-    }
-}
-
-impl<T> PolicyApplicable for Arc<T>
+impl<P, T: PolicyApplicable<P>> PolicyApplicable<P> for Option<T>
 where
-    T: PolicyApplicable + Clone,
+    P: RedactionPolicy<Kind: RecursivePolicyKind>,
 {
-    fn apply_policy<P, M>(self, mapper: &M) -> Self
-    where
-        P: RedactionPolicy,
-        P::Kind: RecursivePolicyKind,
-        M: RedactableMapper,
-    {
-        Arc::new((*self).clone().apply_policy::<P, M>(mapper))
+    fn apply_policy<M: RedactableMapper>(self, mapper: &M) -> Self {
+        self.map(|v| v.apply_policy(mapper))
     }
 }
 
-impl<T> PolicyApplicable for Rc<T>
+impl<P, T: PolicyApplicable<P>> PolicyApplicable<P> for Vec<T>
 where
-    T: PolicyApplicable + Clone,
+    P: RedactionPolicy<Kind: RecursivePolicyKind>,
 {
-    fn apply_policy<P, M>(self, mapper: &M) -> Self
-    where
-        P: RedactionPolicy,
-        P::Kind: RecursivePolicyKind,
-        M: RedactableMapper,
-    {
-        Rc::new((*self).clone().apply_policy::<P, M>(mapper))
+    fn apply_policy<M: RedactableMapper>(self, mapper: &M) -> Self {
+        self.into_iter().map(|v| v.apply_policy(mapper)).collect()
     }
 }
 
-impl<T> PolicyApplicable for RefCell<T>
+impl<P, T: PolicyApplicable<P>> PolicyApplicable<P> for VecDeque<T>
 where
-    T: PolicyApplicable,
+    P: RedactionPolicy<Kind: RecursivePolicyKind>,
 {
-    fn apply_policy<P, M>(self, mapper: &M) -> Self
-    where
-        P: RedactionPolicy,
-        P::Kind: RecursivePolicyKind,
-        M: RedactableMapper,
-    {
-        RefCell::new(self.into_inner().apply_policy::<P, M>(mapper))
+    fn apply_policy<M: RedactableMapper>(self, mapper: &M) -> Self {
+        self.into_iter().map(|v| v.apply_policy(mapper)).collect()
     }
 }
 
-impl<T> PolicyApplicable for Cell<T>
+impl<P, T: PolicyApplicable<P>, const N: usize> PolicyApplicable<P> for [T; N]
 where
-    T: PolicyApplicable + Copy,
+    P: RedactionPolicy<Kind: RecursivePolicyKind>,
 {
-    fn apply_policy<P, M>(self, mapper: &M) -> Self
-    where
-        P: RedactionPolicy,
-        P::Kind: RecursivePolicyKind,
-        M: RedactableMapper,
-    {
-        Cell::new(self.get().apply_policy::<P, M>(mapper))
+    fn apply_policy<M: RedactableMapper>(self, mapper: &M) -> Self {
+        self.map(|v| v.apply_policy(mapper))
     }
 }
 
-impl<T, E> PolicyApplicable for Result<T, E>
+impl<P, T: PolicyApplicable<P>> PolicyApplicable<P> for Box<T>
 where
-    T: PolicyApplicable,
-    E: PolicyApplicable,
+    P: RedactionPolicy<Kind: RecursivePolicyKind>,
 {
-    fn apply_policy<P, M>(self, mapper: &M) -> Self
-    where
-        P: RedactionPolicy,
-        P::Kind: RecursivePolicyKind,
-        M: RedactableMapper,
-    {
+    fn apply_policy<M: RedactableMapper>(self, mapper: &M) -> Self {
+        Box::new((*self).apply_policy(mapper))
+    }
+}
+
+impl<P, T> PolicyApplicable<P> for Arc<T>
+where
+    P: RedactionPolicy<Kind: RecursivePolicyKind>,
+    T: PolicyApplicable<P> + Clone,
+{
+    fn apply_policy<M: RedactableMapper>(self, mapper: &M) -> Self {
+        Arc::new((*self).clone().apply_policy(mapper))
+    }
+}
+
+impl<P, T> PolicyApplicable<P> for Rc<T>
+where
+    P: RedactionPolicy<Kind: RecursivePolicyKind>,
+    T: PolicyApplicable<P> + Clone,
+{
+    fn apply_policy<M: RedactableMapper>(self, mapper: &M) -> Self {
+        Rc::new((*self).clone().apply_policy(mapper))
+    }
+}
+
+impl<P, T> PolicyApplicable<P> for RefCell<T>
+where
+    P: RedactionPolicy<Kind: RecursivePolicyKind>,
+    T: PolicyApplicable<P>,
+{
+    fn apply_policy<M: RedactableMapper>(self, mapper: &M) -> Self {
+        RefCell::new(self.into_inner().apply_policy(mapper))
+    }
+}
+
+impl<P, T> PolicyApplicable<P> for Cell<T>
+where
+    P: RedactionPolicy<Kind: RecursivePolicyKind>,
+    T: PolicyApplicable<P> + Copy,
+{
+    fn apply_policy<M: RedactableMapper>(self, mapper: &M) -> Self {
+        Cell::new(self.get().apply_policy(mapper))
+    }
+}
+
+impl<P, T, E> PolicyApplicable<P> for Result<T, E>
+where
+    P: RedactionPolicy<Kind: RecursivePolicyKind>,
+    T: PolicyApplicable<P>,
+    E: PolicyApplicable<P>,
+{
+    fn apply_policy<M: RedactableMapper>(self, mapper: &M) -> Self {
         match self {
-            Ok(v) => Ok(v.apply_policy::<P, M>(mapper)),
-            Err(e) => Err(e.apply_policy::<P, M>(mapper)),
+            Ok(v) => Ok(v.apply_policy(mapper)),
+            Err(e) => Err(e.apply_policy(mapper)),
         }
     }
 }

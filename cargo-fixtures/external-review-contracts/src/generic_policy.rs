@@ -86,15 +86,13 @@ where
 
 pub struct LocalLeaf<T>(pub T);
 
-impl PolicyFormat for LocalLeaf<u8> {
+impl<P> PolicyFormat<P> for LocalLeaf<u8>
+where
+    P: RedactionPolicy<Kind: RecursivePolicyKind>,
+{
     type Output = String;
 
-    fn apply_policy_for_formatting<P, M>(&self, _mapper: &M) -> PolicyFormattingOutput<String>
-    where
-        P: RedactionPolicy,
-        P::Kind: RecursivePolicyKind,
-        M: RedactableMapper,
-    {
+    fn apply_policy_for_formatting<M: RedactableMapper>(&self, _mapper: &M) -> PolicyFormattingOutput<String> {
         PolicyFormattingOutput::Value(P::policy().apply_to(&self.0.to_string()))
     }
 }

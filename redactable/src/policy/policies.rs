@@ -61,7 +61,7 @@ impl kind_sealed::Sealed for TextPolicyKind {}
 impl PolicyKind for TextPolicyKind {}
 impl recursive_kind_sealed::Sealed for TextPolicyKind {}
 
-/// Full-secret behavior, including bare scalar redaction.
+/// Full-secret behavior, including scalar leaves inside supported containers.
 #[derive(Clone, Copy, Debug)]
 pub struct SecretPolicyKind;
 

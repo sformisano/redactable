@@ -14,5 +14,5 @@ error[E0277]: `T` cannot be formatted by reference under a redaction policy
   = note: required for `redactable::__private::PolicyFormattingRef<'_, Secret, T>` to implement `std::fmt::Display`
 help: consider further restricting type parameter `T` with trait `PolicyFormat`
   |
-4 | struct Envelope<T: PolicyField<Secret> + redactable::PolicyFormat> { #[sensitive(Secret)] value: T }
-  |                                        ++++++++++++++++++++++++++
+4 | struct Envelope<T: PolicyField<Secret> + redactable::PolicyFormat<redactable::Secret>> { #[sensitive(Secret)] value: T }
+  |                                        ++++++++++++++++++++++++++++++++++++++++++++++

@@ -50,19 +50,19 @@ fn arc_refcell_policy_fields_build_and_redact_when_consumed() {
 
 type CellAlias<T> = StdRefCell<T>;
 type NestedCellAlias<T> = Option<CellAlias<T>>;
-type OutputAlias<T> = <CellAlias<T> as PolicyApplicableRef>::Output;
+type OutputAlias<T> = <CellAlias<T> as PolicyApplicableRef<Secret>>::Output;
 
 fn apply_through_generic<T>(value: &CellAlias<T>) -> OutputAlias<T>
 where
-    T: PolicyApplicableRef,
+    T: PolicyApplicableRef<Secret>,
 {
     apply_policy_ref::<Secret, _>(value)
 }
 
 fn assert_refcell_output_contract<T>()
 where
-    T: PolicyApplicableRef,
-    StdRefCell<T>: PolicyApplicableRef<Output = StdRefCell<T::Output>>,
+    T: PolicyApplicableRef<Secret>,
+    StdRefCell<T>: PolicyApplicableRef<Secret, Output = StdRefCell<T::Output>>,
 {
 }
 
@@ -406,33 +406,29 @@ mod unrelated {
     #[derive(Debug)]
     pub struct RefCell<T>(pub T);
 
-    impl<T> PolicyApplicableRef for RefCell<T> {
+    impl<P, T> PolicyApplicableRef<P> for RefCell<T>
+    where
+        P: RedactionPolicy<Kind: RecursivePolicyKind>,
+    {
         type Output = &'static str;
 
-        fn apply_policy_ref<P, M>(&self, _mapper: &M) -> Self::Output
-        where
-            P: RedactionPolicy,
-            P::Kind: RecursivePolicyKind,
-            M: RedactableMapper,
-        {
+        fn apply_policy_ref<M: RedactableMapper>(&self, _mapper: &M) -> Self::Output {
             let _ = &self.0;
             "custom-refcell"
         }
     }
 
-    impl<T> PolicyFormat for RefCell<T> {
+    impl<P, T> PolicyFormat<P> for RefCell<T>
+    where
+        P: RedactionPolicy<Kind: RecursivePolicyKind>,
+    {
         type Output = &'static str;
 
-        fn apply_policy_for_formatting<P, M>(
+        fn apply_policy_for_formatting<M: RedactableMapper>(
             &self,
             mapper: &M,
-        ) -> PolicyFormattingOutput<Self::Output>
-        where
-            P: RedactionPolicy,
-            P::Kind: RecursivePolicyKind,
-            M: RedactableMapper,
-        {
-            PolicyFormattingOutput::Value(self.apply_policy_ref::<P, M>(mapper))
+        ) -> PolicyFormattingOutput<Self::Output> {
+            PolicyFormattingOutput::Value(PolicyApplicableRef::<P>::apply_policy_ref(self, mapper))
         }
     }
 }

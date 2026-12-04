@@ -6,15 +6,13 @@ use redactable::{
 #[derive(Debug)]
 struct CustomLeaf;
 
-impl PolicyApplicableRef for CustomLeaf {
+impl<P> PolicyApplicableRef<P> for CustomLeaf
+where
+    P: RedactionPolicy<Kind: RecursivePolicyKind>,
+{
     type Output = String;
 
-    fn apply_policy_ref<P, M>(&self, _mapper: &M) -> Self::Output
-    where
-        P: RedactionPolicy,
-        P::Kind: RecursivePolicyKind,
-        M: RedactableMapper,
-    {
+    fn apply_policy_ref<M: RedactableMapper>(&self, _mapper: &M) -> Self::Output {
         "[REDACTED]".to_owned()
     }
 }

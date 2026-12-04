@@ -87,36 +87,31 @@ where
     }
 }
 
-impl<T, P> PolicyFormat for SensitiveValue<T, P>
+impl<Q, T, P> PolicyFormat<Q> for SensitiveValue<T, P>
 where
+    Q: RedactionPolicy<Kind: RecursivePolicyKind>,
     T: SensitiveWithPolicy<P>,
     P: RedactionPolicy,
 {
     type Output = String;
 
-    fn apply_policy_for_formatting<Q, M>(&self, _mapper: &M) -> PolicyFormattingOutput<Self::Output>
-    where
-        Q: RedactionPolicy,
-        Q::Kind: RecursivePolicyKind,
-        M: RedactableMapper,
-    {
+    fn apply_policy_for_formatting<M: RedactableMapper>(
+        &self,
+        _mapper: &M,
+    ) -> PolicyFormattingOutput<Self::Output> {
         PolicyFormattingOutput::Value(self.redacted())
     }
 }
 
-impl<T, P> PolicyApplicableRef for SensitiveValue<T, P>
+impl<Q, T, P> PolicyApplicableRef<Q> for SensitiveValue<T, P>
 where
+    Q: RedactionPolicy<Kind: RecursivePolicyKind>,
     T: SensitiveWithPolicy<P>,
     P: RedactionPolicy,
 {
     type Output = String;
 
-    fn apply_policy_ref<Q, M>(&self, _mapper: &M) -> Self::Output
-    where
-        Q: RedactionPolicy,
-        Q::Kind: RecursivePolicyKind,
-        M: RedactableMapper,
-    {
+    fn apply_policy_ref<M: RedactableMapper>(&self, _mapper: &M) -> Self::Output {
         self.redacted()
     }
 }

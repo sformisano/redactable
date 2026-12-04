@@ -249,16 +249,14 @@ impl Debug for RedactedAccount {
     }
 }
 
-impl PolicyFormat for AccountNumber {
+impl<P: RedactionPolicy<Kind: RecursivePolicyKind>> PolicyFormat<P> for AccountNumber {
     type Output = RedactedAccount;
 
-    fn apply_policy_for_formatting<P, M>(
+    fn apply_policy_for_formatting<M>(
         &self,
         _mapper: &M,
     ) -> PolicyFormattingOutput<Self::Output>
     where
-        P: RedactionPolicy,
-        P::Kind: RecursivePolicyKind,
         M: RedactableMapper,
     {
         PolicyFormattingOutput::Value(RedactedAccount(P::policy().apply_to(&self.0)))
@@ -673,6 +671,11 @@ redaction policy or custom projection for those values.
 `#[sensitive(Secret)]` supports scalars: integers become `0`, floats become
 `0.0`, `bool` becomes `false`, and `char` becomes `'*'`. `NonZero*` integers
 cannot be policy-annotated because redaction may need to produce zero.
+These rules also apply inside supported policy containers. For example,
+`Some([true, false])` becomes `Some([false, false])` under `Secret`. Both
+branches of a `Result` must support the policy. A `HashSet` or `BTreeSet`
+collects the masked elements, so distinct inputs can collapse to one value.
+A sequence preserves element count, including when it is empty.
 
 Supported containers are walked automatically. Policy annotations recurse
 through options, sequences, arrays, results, maps, and sets. Structural derives
@@ -685,7 +688,7 @@ JSON key mask.
 
 Traversal support and field-policy support are separate. Tuples, `Mutex`, and
 `RwLock` can traverse declared contents but do not accept a direct recursive
-text-policy annotation. A `Cell<T>` policy operation requires `T: Copy` as well
+field policy. A `Cell<T>` policy operation requires `T: Copy` as well
 as the corresponding policy operation; listing `Cell` as a container does not
 make every leaf eligible. Structural producers additionally need `Clone` and
 `Serialize` on the complete type. The standard locks do not implement `Clone`.
@@ -751,8 +754,8 @@ present. Generated text/secret formatting borrows map keys. A custom leaf used
 by `SensitiveDisplay` implements `PolicyFormat`, described
 under [Custom policy formatting](#custom-policy-formatting).
 
-Direct generic calls to the legacy `PolicyApplicable` methods require
-`P::Kind: RecursivePolicyKind`. Use the kind-aware `apply_policy` and
+For direct generic calls, use `T: PolicyApplicable<P>` or
+`T: PolicyApplicableRef<P>` with `P: RedactionPolicy<Kind: RecursivePolicyKind>`. Use the kind-aware `apply_policy` and
 `apply_policy_ref` free functions when `P` may be an IP policy. The borrowed
 free function uses ordinary `RefCell` borrowing and can panic on a conflicting
 mutable borrow; generated formatting renders `<borrowed>` instead.

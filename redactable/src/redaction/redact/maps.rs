@@ -68,82 +68,66 @@ impl<V: RedactableWithFormatter> RedactableWithFormatter for PolicyMapOutput<V> 
 }
 
 // Maps: apply policy to values only (keys unchanged)
-impl<K, V, S> PolicyApplicable for HashMap<K, V, S>
+impl<P, K, V, S> PolicyApplicable<P> for HashMap<K, V, S>
 where
+    P: RedactionPolicy<Kind: RecursivePolicyKind>,
     K: PublicMapKey + Hash + Eq,
-    V: PolicyApplicable,
+    V: PolicyApplicable<P>,
     S: BuildHasher + Clone,
 {
-    fn apply_policy<P, M>(self, mapper: &M) -> Self
-    where
-        P: RedactionPolicy,
-        P::Kind: RecursivePolicyKind,
-        M: RedactableMapper,
-    {
+    fn apply_policy<M: RedactableMapper>(self, mapper: &M) -> Self {
         let hasher = self.hasher().clone();
         let mut result = HashMap::with_capacity_and_hasher(self.len(), hasher);
-        result.extend(
-            self.into_iter()
-                .map(|(k, v)| (k, v.apply_policy::<P, M>(mapper))),
-        );
+        result.extend(self.into_iter().map(|(k, v)| (k, v.apply_policy(mapper))));
         result
     }
 }
 
-impl<K, V> PolicyApplicable for BTreeMap<K, V>
+impl<P, K, V> PolicyApplicable<P> for BTreeMap<K, V>
 where
+    P: RedactionPolicy<Kind: RecursivePolicyKind>,
     K: PublicMapKey + Ord,
-    V: PolicyApplicable,
+    V: PolicyApplicable<P>,
 {
-    fn apply_policy<P, M>(self, mapper: &M) -> Self
-    where
-        P: RedactionPolicy,
-        P::Kind: RecursivePolicyKind,
-        M: RedactableMapper,
-    {
+    fn apply_policy<M: RedactableMapper>(self, mapper: &M) -> Self {
         self.into_iter()
-            .map(|(k, v)| (k, v.apply_policy::<P, M>(mapper)))
+            .map(|(k, v)| (k, v.apply_policy(mapper)))
             .collect()
     }
 }
 
-impl<K, V, S> PolicyApplicableRef for HashMap<K, V, S>
+impl<P, K, V, S> PolicyApplicableRef<P> for HashMap<K, V, S>
 where
+    P: RedactionPolicy<Kind: RecursivePolicyKind>,
     K: PublicMapKey + Clone + Hash + Eq,
-    V: PolicyApplicableRef,
+    V: PolicyApplicableRef<P>,
     S: BuildHasher + Clone,
 {
     type Output = HashMap<K, V::Output, S>;
 
-    fn apply_policy_ref<P, M>(&self, mapper: &M) -> Self::Output
-    where
-        P: RedactionPolicy,
-        P::Kind: RecursivePolicyKind,
-        M: RedactableMapper,
-    {
+    fn apply_policy_ref<M: RedactableMapper>(&self, mapper: &M) -> Self::Output {
         let mut result = HashMap::with_capacity_and_hasher(self.len(), self.hasher().clone());
         result.extend(
             self.iter()
-                .map(|(key, value)| (key.clone(), value.apply_policy_ref::<P, M>(mapper))),
+                .map(|(key, value)| (key.clone(), value.apply_policy_ref(mapper))),
         );
         result
     }
 }
 
-impl<K, V, S> PolicyFormat for HashMap<K, V, S>
+impl<P, K, V, S> PolicyFormat<P> for HashMap<K, V, S>
 where
+    P: RedactionPolicy<Kind: RecursivePolicyKind>,
     K: Hash + Eq + Debug,
-    V: PolicyFormat,
+    V: PolicyFormat<P>,
     S: BuildHasher,
 {
     type Output = PolicyMapOutput<V::Output>;
 
-    fn apply_policy_for_formatting<P, M>(&self, mapper: &M) -> PolicyFormattingOutput<Self::Output>
-    where
-        P: RedactionPolicy,
-        P::Kind: RecursivePolicyKind,
-        M: RedactableMapper,
-    {
+    fn apply_policy_for_formatting<M: RedactableMapper>(
+        &self,
+        mapper: &M,
+    ) -> PolicyFormattingOutput<Self::Output> {
         let mut entries = Vec::with_capacity(self.len());
         for (key, value) in self {
             match apply_child_policy_ref_for_formatting::<P, _, M>(value, mapper) {
@@ -162,38 +146,33 @@ where
     }
 }
 
-impl<K, V> PolicyApplicableRef for BTreeMap<K, V>
+impl<P, K, V> PolicyApplicableRef<P> for BTreeMap<K, V>
 where
+    P: RedactionPolicy<Kind: RecursivePolicyKind>,
     K: PublicMapKey + Clone + Ord,
-    V: PolicyApplicableRef,
+    V: PolicyApplicableRef<P>,
 {
     type Output = BTreeMap<K, V::Output>;
 
-    fn apply_policy_ref<P, M>(&self, mapper: &M) -> Self::Output
-    where
-        P: RedactionPolicy,
-        P::Kind: RecursivePolicyKind,
-        M: RedactableMapper,
-    {
+    fn apply_policy_ref<M: RedactableMapper>(&self, mapper: &M) -> Self::Output {
         self.iter()
-            .map(|(key, value)| (key.clone(), value.apply_policy_ref::<P, M>(mapper)))
+            .map(|(key, value)| (key.clone(), value.apply_policy_ref(mapper)))
             .collect()
     }
 }
 
-impl<K, V> PolicyFormat for BTreeMap<K, V>
+impl<P, K, V> PolicyFormat<P> for BTreeMap<K, V>
 where
+    P: RedactionPolicy<Kind: RecursivePolicyKind>,
     K: Ord + Debug,
-    V: PolicyFormat,
+    V: PolicyFormat<P>,
 {
     type Output = PolicyMapOutput<V::Output>;
 
-    fn apply_policy_for_formatting<P, M>(&self, mapper: &M) -> PolicyFormattingOutput<Self::Output>
-    where
-        P: RedactionPolicy,
-        P::Kind: RecursivePolicyKind,
-        M: RedactableMapper,
-    {
+    fn apply_policy_for_formatting<M: RedactableMapper>(
+        &self,
+        mapper: &M,
+    ) -> PolicyFormattingOutput<Self::Output> {
         collect_policy_formatting(self.iter().map(|(key, value)| {
             apply_child_policy_ref_for_formatting::<P, _, M>(value, mapper).map(|value| {
                 let rendered = if mapper.debug_alternate() {

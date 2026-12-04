@@ -17,12 +17,12 @@
 //!
 //! The generated code calls:
 //! ```text
-//! PolicyApplicable::apply_policy::<Secret, _>(api_keys, mapper)
+//! PolicyApplicable::<Secret>::apply_policy(api_keys, mapper)
 //! ```
 //!
 //! At runtime, this recursively descends:
-//! 1. `Option<Vec<String>>` → calls `.map(|v| v.apply_policy::<Secret, _>(mapper))`
-//! 2. `Vec<String>` → calls `.into_iter().map(|v| v.apply_policy::<Secret, _>(mapper)).collect()`
+//! 1. `Option<Vec<String>>` → calls `.map(|v| PolicyApplicable::<Secret>::apply_policy(v, mapper))`
+//! 2. `Vec<String>` → calls `.into_iter().map(|v| PolicyApplicable::<Secret>::apply_policy(v, mapper)).collect()`
 //! 3. `String` → calls `mapper.map_sensitive::<_, Secret>(self)`
 //!
 //! The recursion handles any nesting depth automatically!

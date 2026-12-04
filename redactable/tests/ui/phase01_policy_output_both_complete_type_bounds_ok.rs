@@ -22,18 +22,16 @@ impl fmt::Debug for BothOutput {
     }
 }
 
-impl<T> PolicyFormat for Opaque<T> {
+impl<P, T> PolicyFormat<P> for Opaque<T>
+where
+    P: RedactionPolicy<Kind: RecursivePolicyKind>,
+{
     type Output = BothOutput;
 
-    fn apply_policy_for_formatting<P, M>(
+    fn apply_policy_for_formatting<M: RedactableMapper>(
         &self,
         _mapper: &M,
-    ) -> PolicyFormattingOutput<Self::Output>
-    where
-        P: RedactionPolicy,
-        P::Kind: RecursivePolicyKind,
-        M: RedactableMapper,
-    {
+    ) -> PolicyFormattingOutput<Self::Output> {
         PolicyFormattingOutput::Value(BothOutput)
     }
 }

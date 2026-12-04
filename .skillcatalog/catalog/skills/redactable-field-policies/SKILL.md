@@ -1,15 +1,15 @@
 ---
 name: redactable-field-policies
-description: "Use when deciding what a Redactable field may disclose or reviewing a built-in or custom policy. Covers partial visibility, public declarations, dynamic data, and container disclosure; excludes derive and logging setup."
+description: "Use when authoring or reviewing field annotations in Rust code and examples. Choose which values stay visible, which need partial masking, and which require full concealment, including fields inside JSON and containers."
 metadata:
   skillcatalog/display_name: "Redactable Field Policies"
   skillcatalog/author: "Salvatore Formisano"
   skillcatalog/created_at: "2026-04-29T15:18:46Z"
-  skillcatalog/updated_at: "2026-11-27T23:30:11Z"
+  skillcatalog/updated_at: "2026-12-04T12:41:15Z"
 ---
 # Redactable Field Policies
 
-For Redactable 0.17, choose field disclosure from the intended audience and the
+For Redactable 0.18, choose field disclosure from the intended audience and the
 value's meaning. Confirm the consumer's locked version before applying library
 contracts. A policy name does not establish the right disclosure.
 The [product disclosure decision](https://github.com/sformisano/redactable/blob/main/README.md#choose-what-diagnostics-retain)
@@ -51,14 +51,25 @@ interfaces are supported.
 
 ## Choose disclosure deliberately
 
-- For a protected value, prefer full masking when partial visibility has no
-  stated diagnostic purpose.
-  A policy named `Token` preserves a suffix; it is not interchangeable with
-  `Secret`. Likewise, `Pii` does not recognize personal information in text.
-- When partially masking a protected value, justify each retained fragment.
-  An email domain, a short identifier, or a suffix can reveal identity or enable
-  correlation. Decide whether that value belongs in the output at all before
-  choosing a masking window.
+For a webhook service’s restricted operator log, these fields serve different purposes:
+
+| Field and purpose | Field annotation | Expected diagnostic |
+| --- | --- | --- |
+| Connection ID, webhook ID, and media type help the operator match a retry and diagnose a rejected format. | `#[not_sensitive]` | Keep `gitlab-ci`, `delivery-42`, and `application/json` as supplied. |
+| A contact address helps route a support case. The audience may see the domain and the first two characters of the local part. | `#[sensitive(Email)]` | `alice@example.com` becomes `al***@example.com`. |
+| A bearer credential authorizes a request. The operator needs none of its characters. | `#[sensitive(Secret)]` | The string becomes `[REDACTED]`. |
+
+Two strings called IDs can deserve different policies. A webhook delivery ID
+correlates attempts. A session ID that grants access is a credential. For a new
+field, reuse the owner’s decision for the same audience and purpose. If the
+contract is unclear, surface the specific question, such as whether the ID
+authorizes a request. A copied annotation or an invented fixture name is weak
+evidence for either disclosure or concealment.
+
+Choose a partial policy by what it actually retains. `Email` exposes part of the
+local name as well as the domain. `Token` exposes a suffix. Use a smaller
+projection if the audience may see only the domain. `Pii` masks text according
+to its configured window and does not detect personal information.
 - Exercise custom windows on invented but realistic empty, short, boundary,
   long, and Unicode inputs. Built-in keep policies fully mask values at or below
   their window; just above it, most of the value may remain visible. Assert
@@ -91,17 +102,23 @@ feature enabled. Check templates and direct `Debug` separately. The
 [map-key output contract](https://github.com/sformisano/redactable/blob/main/docs/reference.md#map-key-output)
 covers the output and feature scope.
 
+Apply `#[sensitive(Secret)]` directly to a supported container when each
+scalar needs full concealment. For example, a credential in `Vec<u8>`
+retains its length and masks each byte as zero. Use a custom view when the
+audience needs a different shape, such as a byte count.
+
 Redacted set elements may become equal and collapse. Use a sequence projection
 if the output needs to preserve cardinality, and decide whether revealing that
 cardinality is itself acceptable. Scalar replacement can also create ordinary
 values such as zero; do not feed that projection back into business decisions.
 
 A `serde_json::Value` field in `Sensitive` or `SensitiveDual` needs an explicit
-decision, including when an alias or container holds the JSON. Use
-`#[sensitive(Secret)]` on a JSON field or a container that supports the
-policy. For a tuple, derive `Sensitive` on a tuple struct and annotate its
-fields individually. Use `#[not_sensitive]` when the full field is public.
-A typed projection can retain selected fields.
+decision, including when an alias or container holds the JSON. For a reviewed
+public representation, use `#[not_sensitive]`. For mixed data, use a typed
+view that keeps the operational fields and protects the confidential ones.
+Use `#[sensitive(Secret)]` when the whole JSON value must be concealed.
+For a tuple, derive `Sensitive` on a tuple struct and annotate its fields
+individually.
 Check the decision against future payloads as well as today's sample.
 
 Verify representative useful and protected values together. Assert useful values

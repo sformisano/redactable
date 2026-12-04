@@ -15,15 +15,16 @@ use redactable::{
 #[derive(Debug)]
 struct DownstreamLeaf(String);
 
-impl PolicyFormat for DownstreamLeaf {
+impl<P> PolicyFormat<P> for DownstreamLeaf
+where
+    P: RedactionPolicy<Kind: RecursivePolicyKind>,
+{
     type Output = String;
 
-    fn apply_policy_for_formatting<P, M>(&self, _mapper: &M) -> PolicyFormattingOutput<String>
-    where
-        P: RedactionPolicy,
-        P::Kind: RecursivePolicyKind,
-        M: RedactableMapper,
-    {
+    fn apply_policy_for_formatting<M: RedactableMapper>(
+        &self,
+        _mapper: &M,
+    ) -> PolicyFormattingOutput<String> {
         PolicyFormattingOutput::Value(P::policy().apply_to(&self.0))
     }
 }
@@ -72,15 +73,16 @@ impl Debug for RedactedLeaf {
     }
 }
 
-impl PolicyFormat for MigratedLeaf {
+impl<P> PolicyFormat<P> for MigratedLeaf
+where
+    P: RedactionPolicy<Kind: RecursivePolicyKind>,
+{
     type Output = RedactedLeaf;
 
-    fn apply_policy_for_formatting<P, M>(&self, _mapper: &M) -> PolicyFormattingOutput<RedactedLeaf>
-    where
-        P: RedactionPolicy,
-        P::Kind: RecursivePolicyKind,
-        M: RedactableMapper,
-    {
+    fn apply_policy_for_formatting<M: RedactableMapper>(
+        &self,
+        _mapper: &M,
+    ) -> PolicyFormattingOutput<RedactedLeaf> {
         PolicyFormattingOutput::Value(RedactedLeaf(P::policy().apply_to(&self.0)))
     }
 }
@@ -110,20 +112,19 @@ fn migrated_custom_formatter_preserves_distinct_redacted_modes() {
 #[derive(Debug)]
 struct DownstreamContainer<T>(T);
 
-impl<T> PolicyFormat for DownstreamContainer<T>
+impl<P, T> PolicyFormat<P> for DownstreamContainer<T>
 where
-    T: PolicyFormat,
+    P: RedactionPolicy<Kind: RecursivePolicyKind>,
+    T: PolicyFormat<P>,
 {
     type Output = DownstreamContainer<T::Output>;
 
-    fn apply_policy_for_formatting<P, M>(&self, mapper: &M) -> PolicyFormattingOutput<Self::Output>
-    where
-        P: RedactionPolicy,
-        P::Kind: RecursivePolicyKind,
-        M: RedactableMapper,
-    {
+    fn apply_policy_for_formatting<M: RedactableMapper>(
+        &self,
+        mapper: &M,
+    ) -> PolicyFormattingOutput<Self::Output> {
         self.0
-            .apply_policy_for_formatting::<P, M>(mapper)
+            .apply_policy_for_formatting(mapper)
             .map(DownstreamContainer)
     }
 }

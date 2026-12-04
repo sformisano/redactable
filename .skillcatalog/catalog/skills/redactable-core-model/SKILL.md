@@ -10,7 +10,7 @@ metadata:
 # Redactable Core Model
 
 Use Redactable when typed Rust values need an explicit disclosure policy for
-logs, diagnostics, or other selected output. This guidance targets 0.17; check
+logs, diagnostics, or other selected output. This guidance targets 0.18; check
 the consumer's locked version before applying version-specific contracts.
 
 ## Decide what is being protected

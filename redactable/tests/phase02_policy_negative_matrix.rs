@@ -1,4 +1,4 @@
-//! Generated downstream compile matrix for direct-only built-in policy leaves.
+//! Generated downstream compile matrix for recursive field-policy admission.
 
 use std::collections::HashSet;
 
@@ -16,7 +16,7 @@ use matrix::{
 use rustc_json::compiler_error_lines;
 
 #[test]
-fn direct_only_policy_leaf_matrix_rejects_every_recursive_cell() {
+fn recursive_policy_matrix_accepts_and_rejects_declared_combinations() {
     let owner = fixture_dir();
     let directory = owner.path();
     let (negative, cells) = negative_source();

@@ -1,23 +1,10 @@
-error[E0277]: `u32` cannot be formatted by reference under a redaction policy
- --> tests/ui/generic_declaration_scalar_text_missing.rs:6:27
+error[E0271]: type mismatch resolving `<Email as RedactionPolicy>::Kind == SecretPolicyKind`
+ --> tests/ui/generic_declaration_scalar_text_missing.rs:6:20
   |
 6 | fn require_type(_: Option<Unsupported>) {}
-  |                           ^^^^^^^^^^^ this policy field has no borrowed formatting support
+  |                    ^^^^^^^^^^^^^^^^^^^ expected `SecretPolicyKind`, found `TextPolicyKind`
   |
-  = help: the trait `PolicyFormat` is not implemented for `u32`
-  = note: text policies format `String`, `Cow<str>`, `&str`, `serde_json::Value`, `SensitiveValue<T, P>`, and supported containers of these
-  = note: for a generic field, declare `T: PolicyDisplay<P>` for `{}` or `T: PolicyDebug<P>` for `{:?}`
-  = note: for a custom leaf type, implement `redactable::PolicyFormat`
-  = help: the following other types implement trait `PolicyFormat`:
-            &str
-            Arc<T>
-            BTreeMap<K, V>
-            BTreeSet<T>
-            Box<T>
-            Cell<T>
-            Cow<'_, str>
-            HashMap<K, V, S>
-          and $N others
+  = note: required for `u32` to implement `PolicyFormat<redactable::Email>`
   = note: required for `TextPolicyKind` to implement `redactable::__private::PolicyKindDisplayFormatting<redactable::Email, u32>`
   = note: required for `u32` to implement `PolicyDisplay<redactable::Email>`
 note: required by a bound in `Envelope`
