@@ -1,0 +1,5 @@
+error: use field policies on individual fields and SensitiveDual for both outputs
+ --> tests/ui/fail/hygiene/sensitive_dual_hygienic_witness_forgery_rejected.rs:6:1
+  |
+6 | #[sensitive(dual)]
+  | ^^^^^^^^^^^^^^^^^^

@@ -99,7 +99,7 @@ jobs:
         run: |
           clean_cargo_home="$(mktemp -d)"
           trap 'rm -rf -- "$clean_cargo_home"' EXIT
-          CARGO_HOME="$clean_cargo_home" cargo test --locked -p redactable --test followup_refcell_panic_abort --features slog,tracing
+          CARGO_HOME="$clean_cargo_home" cargo test --locked -p redactable --test panic_abort --features slog,tracing
 
       - name: Tests (all features)
         run: cargo test --locked --workspace --all-targets --all-features
@@ -146,7 +146,7 @@ jobs:
           cargo test --locked --manifest-path cargo-fixtures/readme-examples/Cargo.toml --test mask_raw_json --features raw-json
 
       - name: Panic-abort RefCell fixture
-        run: cargo test --locked -p redactable --test followup_refcell_panic_abort --features slog,tracing
+        run: cargo test --locked -p redactable --test panic_abort --features slog,tracing
 
       - name: Stable tracing and valuable integration
         run: cargo test --locked -p redactable --features tracing-valuable --test integration_tracing

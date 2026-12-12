@@ -1,9 +1,0 @@
-error[E0119]: conflicting implementations of trait `std::fmt::Debug` for type `Bad`
- --> tests/ui/projection_stack_rejected.rs:3:17
-  |
-3 | #[derive(Debug, redactable::Sensitive)]
-  |          -----  ^^^^^^^^^^^^^^^^^^^^^ conflicting implementation for `Bad`
-  |          |
-  |          first implementation here
-  |
-  = note: this error originates in the derive macro `redactable::Sensitive` (in Nightly builds, run with -Z macro-backtrace for more info)

@@ -1,0 +1,5 @@
+error: unions are unsupported
+ --> tests/ui/fail/templates/sensitive_display_union_rejected.rs:5:7
+  |
+5 | union DisplayUnion {
+  |       ^^^^^^^^^^^^

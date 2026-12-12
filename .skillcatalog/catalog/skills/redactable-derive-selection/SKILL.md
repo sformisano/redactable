@@ -5,12 +5,14 @@ metadata:
   skillcatalog/display_name: "Redactable Derive Selection"
   skillcatalog/author: "Salvatore Formisano"
   skillcatalog/created_at: "2026-04-29T15:18:46Z"
-  skillcatalog/updated_at: "2026-12-12T19:33:57Z"
+  skillcatalog/updated_at: "2026-12-12T22:26:43Z"
 ---
 # Redactable Derive Selection
 
-For Redactable 0.19, start with the actual observer. Give each type one
-producer. Give a separate audience a dedicated view if it needs less data.
+In Redactable 0.19, choose the derive by what the reader or tool needs
+to receive. A text logger can take the compact JSON from `Sensitive`.
+Choose a template when the wording or the selection of fields matters.
+Use a separate view for an audience that needs less information.
 
 | Need | Choice |
 | --- | --- |
@@ -19,9 +21,10 @@ producer. Give a separate audience a dedicated view if it needs less data.
 | A message and separately usable fields | `SensitiveDual` |
 | An entirely reviewed public serializer or formatter | `NotSensitive` or `NotSensitiveDisplay` for that representation |
 
-Display-only types may omit unreferenced fields. A message embedded in
-a structured parent contributes a message object. Choose dual output only
-when that parent also needs the child's individual fields.
+A display-only child contributes a `message` object to a structured
+parent. If the parent needs to query the child's fields as well, choose
+`SensitiveDual` for the child. Review every field in the record, including
+those you left out of the message.
 
 ## Respond to a declaration error
 
@@ -36,6 +39,7 @@ Check any manual serializer separately, especially when it omits fields.
 
 ## Mechanics
 
+- [Choosing a derive](https://github.com/sformisano/redactable/blob/main/README.md#choosing-what-to-use)
 - [Derive contracts](https://github.com/sformisano/redactable/blob/main/docs/reference.md#what-each-derive-generates)
 - [Wire attributes](https://github.com/sformisano/redactable/blob/main/docs/reference.md#wire-attributes)
 - [Borrowed views](https://github.com/sformisano/redactable/blob/main/docs/reference.md#borrowed-views)

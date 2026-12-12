@@ -1,5 +1,0 @@
-error: use field policies on individual fields and SensitiveDual for both outputs
- --> tests/ui/sensitive_container_not_sensitive_rejected.rs:4:1
-  |
-4 | #[not_sensitive]
-  | ^^^^^^^^^^^^^^^^

@@ -1,7 +1,16 @@
-//! Derive diagnostic representations for the `redactable` crate.
+//! Derive `Redactable` for structs and enums.
 //!
-//! Import derives and policies from `redactable`. Choose one derive per
-//! type. See the [guide](https://github.com/sformisano/redactable/blob/main/README.md)
+//! Import the derives from [`redactable`](https://docs.rs/redactable).
+//! Choose one derive per type.
+//!
+//! - [`Sensitive`] keeps the fields of a record. Each field can delegate to
+//!   its own type, use a policy or expose its ordinary Serde output.
+//! - [`SensitiveDisplay`] formats the fields you mention in a template.
+//! - [`SensitiveDual`] gives you both the record and a formatted message.
+//! - [`NotSensitive`] and [`NotSensitiveDisplay`] approve the type's entire
+//!   Serde or `Display` output respectively.
+//!
+//! See the [guide](https://github.com/sformisano/redactable/blob/main/README.md)
 //! for runnable examples and the [reference](https://github.com/sformisano/redactable/blob/main/docs/reference.md#what-each-derive-generates)
 //! for output shapes and trait requirements.
 
@@ -77,12 +86,12 @@ mod strategy;
 use not_sensitive::{expand_not_sensitive, expand_not_sensitive_display};
 use sensitive::{Expansion, expand};
 
-/// Project every field into structured diagnostics and generate conservative Debug.
+/// Write a structured record and generate a conservative `Debug` implementation.
 ///
 /// An unannotated field delegates to its own `Redactable` implementation.
-/// `#[not_sensitive]` admits the entire field serializer. `#[sensitive(P)]`
+/// `#[not_sensitive]` uses the field's complete Serde output. `#[sensitive(P)]`
 /// applies one policy to the borrowed field. Debug hides all policy results.
-/// See [structured diagnostics](https://github.com/sformisano/redactable/blob/main/README.md#structured-diagnostics).
+/// See [How Sensitive works](https://github.com/sformisano/redactable/blob/main/README.md#how-sensitive-works).
 #[proc_macro_derive(Sensitive, attributes(sensitive, not_sensitive))]
 pub fn derive_sensitive_container(input: TokenStream) -> TokenStream {
     let input = parse_macro_input!(input as DeriveInput);
@@ -94,7 +103,7 @@ pub fn derive_sensitive_container(input: TokenStream) -> TokenStream {
 /// Produce diagnostic text and Debug from `#[error("...")]` or a doc comment.
 ///
 /// Only referenced fields need disclosure decisions. JSON wraps the message
-/// in an object. See [formatted diagnostics](https://github.com/sformisano/redactable/blob/main/README.md#formatted-diagnostics).
+/// in an object. See [How SensitiveDisplay works](https://github.com/sformisano/redactable/blob/main/README.md#how-sensitivedisplay-works).
 #[proc_macro_derive(SensitiveDisplay, attributes(sensitive, not_sensitive, error))]
 pub fn derive_sensitive_display(input: TokenStream) -> TokenStream {
     let input = parse_macro_input!(input as DeriveInput);

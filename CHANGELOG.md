@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.19.1 - 2026-12-12
+
+- The guide follows a mail delivery from the first field annotation to a
+  structured log. It shows when to hide an entire collection, how to keep
+  nested JSON queryable and how to write a custom policy.
+- Tests are grouped by the behavior they check. Compile tests verify that
+  each unsupported policy fails for the expected reason. Separate slog tests
+  cover native placeholders and failed structured serialization.
+
+The public API and runtime behavior are unchanged.
+
 ## 0.19.0 - 2026-12-12
 
 Redaction now produces a diagnostic representation at the output boundary.

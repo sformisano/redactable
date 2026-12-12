@@ -5,7 +5,7 @@ metadata:
   skillcatalog/display_name: "Redactable Field Policies"
   skillcatalog/author: "Salvatore Formisano"
   skillcatalog/created_at: "2026-04-29T15:18:46Z"
-  skillcatalog/updated_at: "2026-12-12T19:33:57Z"
+  skillcatalog/updated_at: "2026-12-12T22:35:41Z"
 ---
 # Redactable Field Policies
 
@@ -16,8 +16,9 @@ A field's name, Rust type or source cannot determine sensitivity.
 
 Keep credentials and unnecessary personal data out of free-form summaries.
 Use an application-owned view to select the safe parts of raw JSON. If the
-payload cannot be inspected safely, report only approved context. An omitted
-count or schema label can itself be private.
+payload cannot be inspected safely, report only approved context. Check
+whether a field name reveals a private fact or an omitted count reveals
+activity. Hiding every value can still leave both visible.
 
 ## Choose disclosure deliberately
 
@@ -58,6 +59,10 @@ are indistinguishable from populated values. Use an element policy on a
 domain type or `SensitiveValue` when the observer needs each position.
 Check length, ordering, variants, keys and optional presence explicitly.
 Equal masked set members still reveal the original count.
+
+Check what a reader can infer from public fields together. For example, a
+balance before and after a purchase can reveal the amount even when the
+amount field itself is hidden.
 
 A key can identify a customer even when its value is hidden. Approve only
 reviewed keys. Use an entry view if keys and values need different policies.

@@ -1,20 +1,55 @@
-//! Choose which parts of a Rust value observers can see.
+//! Redact sensitive fields in logs, error messages and diagnostic JSON.
 //!
-//! Derive [`Sensitive`](derive@Sensitive) on a record. Each unannotated field
-//! supplies its own `Redactable` output. Approve a public field with
-//! `#[not_sensitive]` or select a policy with `#[sensitive(P)]`.
-//! `Secret` hides the entire field, including length and optional presence.
+//! Derive [`Sensitive`](derive@Sensitive) on a struct or enum. Put a policy
+//! on a field once and enclosing types can reuse it without any attributes.
 //!
-//! Import `Redactable` to get a traversable `serde_json::Value` with
-//! `redact_as_json()` or an owned `String` with `redact_as_string()`.
-//! Use `to_redacted()` to save the selection for multiple sinks.
-//! Serializing the business value itself uses its own Serde implementation.
+//! ```
+//! # #![allow(hidden_glob_reexports)]
+//! # pub use redactable::*;
+//! # fn main() {
+//! # #[cfg(feature = "redaction")]
+//! # {
+//! use redactable::{Email, Redactable, Secret, Sensitive};
 //!
-//! The default features enable policies and diagnostic output. Enable
-//! `log`, `slog` or `tracing` for checked logging.
+//! #[derive(Sensitive)]
+//! struct EmailAddress(#[sensitive(Email)] String);
 //!
-//! See the [guide](https://github.com/sformisano/redactable/blob/main/README.md)
-//! and [reference](https://github.com/sformisano/redactable/blob/main/docs/reference.md).
+//! #[derive(Sensitive)]
+//! struct Delivery {
+//!     recipient: EmailAddress,
+//!     #[not_sensitive]
+//!     attempt: u32,
+//!     #[sensitive(Secret)]
+//!     body: Vec<u8>,
+//! }
+//!
+//! let delivery = Delivery {
+//!     recipient: EmailAddress("alice@example.com".into()),
+//!     attempt: 2,
+//!     body: b"Your receipt".to_vec(),
+//! };
+//!
+//! let report = delivery.redact_as_json();
+//! assert_eq!(report["recipient"], "al***@example.com");
+//! assert_eq!(report["attempt"], 2);
+//! assert_eq!(report["body"], "[REDACTED]");
+//! # }
+//! # }
+//! ```
+//!
+//! `Secret` hides the entire field, including the length of the message.
+//! The mailer can still send the original bytes. Serializing the delivery
+//! with your own Serde implementation also uses the original data.
+//!
+//! Call `redact_as_string()` for compact JSON or `to_redacted()` to save
+//! the result for reuse. Choose [`SensitiveDisplay`](derive@SensitiveDisplay)
+//! for a formatted message or [`SensitiveDual`](derive@SensitiveDual) for
+//! both the message and structured fields.
+//!
+//! The default features enable policies and redaction. Enable `log`, `slog`
+//! or `tracing` for checked logging. See the [guide](https://github.com/sformisano/redactable/blob/main/README.md)
+//! for examples and the [reference](https://github.com/sformisano/redactable/blob/main/docs/reference.md)
+//! for supported types, features and output formats.
 #![warn(
     anonymous_parameters,
     bare_trait_objects,

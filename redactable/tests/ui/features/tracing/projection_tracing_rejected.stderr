@@ -1,0 +1,12 @@
+error[E0599]: `String` has no diagnostic representation
+ --> tests/ui/features/tracing/projection_tracing_rejected.rs:2:40
+  |
+2 | fn main(){let _=String::from("secret").tracing_redacted();}
+  |                                        ^^^^^^^^^^^^^^^^ method cannot be called on `String` due to unsatisfied trait bounds
+  |
+  = note: the following trait bounds were not satisfied:
+          `String: Redactable`
+          which is required by `String: TracingRedactedExt`
+          `str: Redactable`
+          which is required by `str: TracingRedactedExt`
+  = note: derive Sensitive, select a policy such as #[sensitive(Secret)], or explicitly approve a public field with #[not_sensitive]

@@ -1,5 +1,0 @@
-error: use field policies on individual fields and SensitiveDual for both outputs
- --> tests/ui/sensitive_dual_without_display_rejected.rs:2:1
-  |
-2 | #[sensitive(dual)]
-  | ^^^^^^^^^^^^^^^^^^

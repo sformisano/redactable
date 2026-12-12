@@ -273,7 +273,7 @@ fn handles_positional_fields_with_doc_comment() {
 
 #[test]
 fn user_phantom_data_traverses_and_structured_slog_omits_canary() {
-    const CANARY: &str = "phase01-user-phantom-canary-7f4c";
+    const CANARY: &str = "user-phantom-canary-7f4c";
 
     #[derive(Clone, Serialize, Sensitive)]
     struct SecretLeaf {

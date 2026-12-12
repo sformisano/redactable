@@ -1,0 +1,5 @@
+error: use a separate diagnostic view for this Serde directive
+ --> tests/ui/fail/fields/projection_serde_skip_rejected.rs:3:13
+  |
+3 |     #[serde(skip)]
+  |             ^^^^

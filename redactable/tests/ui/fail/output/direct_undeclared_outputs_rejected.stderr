@@ -1,0 +1,20 @@
+error[E0599]: no method named `redact_as_json` found for struct `std::string::String` in the current scope
+ --> tests/ui/fail/output/direct_undeclared_outputs_rejected.rs:4:37
+  |
+4 |     let _ = String::from("private").redact_as_json();
+  |                                     ^^^^^^^^^^^^^^ method not found in `std::string::String`
+
+error[E0599]: no method named `redact_as_string` found for type `u64` in the current scope
+ --> tests/ui/fail/output/direct_undeclared_outputs_rejected.rs:5:20
+  |
+5 |     let _ = 42_u64.redact_as_string();
+  |                    ^^^^^^^^^^^^^^^^
+  |
+help: there is a method `rem_assign` with a similar name, but with different arguments
+ --> $RUST/core/src/ops/arith.rs
+
+error[E0599]: no method named `redact_as_json` found for enum `Value` in the current scope
+ --> tests/ui/fail/output/direct_undeclared_outputs_rejected.rs:6:53
+  |
+6 |     let _ = serde_json::json!({"token": "private"}).redact_as_json();
+  |                                                     ^^^^^^^^^^^^^^ method not found in `Value`
