@@ -1,4 +1,4 @@
-use redactable::{RedactableWithFormatter, SensitiveDisplay};
+use redactable::{Redactable, SensitiveDisplay};
 
 const CANARY: &str = "unicode-field-secret-canary";
 
@@ -26,8 +26,8 @@ enum UnicodeEnum {
     },
 }
 
-fn assert_rendered<T: RedactableWithFormatter>(value: &T) {
-    let rendered = value.redacted_display().to_string();
+fn assert_rendered<T: Redactable>(value: &T) {
+    let rendered = value.redact_as_string();
     assert!(rendered.contains("[REDACTED]"));
     assert!(!rendered.contains(CANARY));
 }

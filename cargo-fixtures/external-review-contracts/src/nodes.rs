@@ -13,24 +13,17 @@ pub enum RecursiveEnum {
     End,
 }
 
-// `#[redactable(recursive)]` combined with a `#[sensitive(Secret)]` field.
-// Both structural traversal (`.redact()`) and the consuming adapters are
-// exercised below. The consuming route used to be a compile error for this
-// shape: the removed owned-capability hierarchy generated an owned traversal
-// bound that did not honor the override, forming a trait-solver cycle
-// (`E0275`). The adapters now route through `.redact()`, which honors it, so
-// recursive types are supported on every route.
 #[derive(Clone, Sensitive, Serialize)]
 pub struct SecretRecursiveNode {
     #[sensitive(Secret)]
     pub secret: String,
-    #[redactable(recursive)]
+
     pub next: Option<Box<SecretRecursiveNode>>,
 }
 
 #[derive(Clone, serde::Serialize, Sensitive)]
 pub enum SecretRecursiveEnum {
-    Next(#[redactable(recursive)] Box<SecretRecursiveEnum>),
+    Next(Box<SecretRecursiveEnum>),
     Secret(#[sensitive(Secret)] String),
 }
 
@@ -108,4 +101,49 @@ pub enum DisplayRightEnum {
 #[error("dual {next:?}")]
 pub struct DualNode {
     pub next: Option<Box<DualNode>>,
+}
+
+pub fn exercise() {
+    let list = Node {
+        next: Some(Box::new(Node { next: None })),
+    };
+    assert_eq!(list.to_redacted().text(), r#"{"next":{"next":null}}"#);
+    let list = RecursiveEnum::Next(Box::new(RecursiveEnum::End));
+    assert_eq!(list.to_redacted().text(), r#"{"Next":"End"}"#);
+    let node = SecretRecursiveNode {
+        secret: "private".into(),
+        next: None,
+    };
+    assert_eq!(node.to_redacted().json()["secret"], "[REDACTED]");
+    let nested = SecretRecursiveEnum::Next(Box::new(SecretRecursiveEnum::Secret("private".into())));
+    assert_eq!(nested.to_redacted().json()["Next"]["Secret"], "[REDACTED]");
+
+    let left = Left {
+        right: Some(Box::new(Right { left: None })),
+    };
+    assert_eq!(left.to_redacted().text(), r#"{"right":{"left":null}}"#);
+    let left = LeftEnum::Next(Box::new(RightEnum::End));
+    let right = RightEnum::Next(Box::new(LeftEnum::End));
+    assert_eq!(left.to_redacted(), right.to_redacted());
+    let generic = GenericNode {
+        value: right,
+        next: None,
+    };
+    assert_eq!(generic.to_redacted().json()["value"]["Next"], "End");
+
+    let display = DisplayNode { next: None };
+    assert_eq!(display.to_redacted().text(), r#"node "null""#);
+    let pair = DisplayLeft {
+        right: Some(Box::new(DisplayRight { left: None })),
+    };
+    assert!(pair.to_redacted().text().starts_with("left \"right "));
+    let simple = DisplayEnum::Next(Box::new(DisplayEnum::End));
+    let left = DisplayLeftEnum::Next(Box::new(DisplayRightEnum::End));
+    let right = DisplayRightEnum::Next(Box::new(DisplayLeftEnum::End));
+    assert_eq!(simple.to_redacted().text(), r#"next "end""#);
+    assert_eq!(simple.to_redacted(), left.to_redacted());
+    assert_eq!(simple.to_redacted(), right.to_redacted());
+    let dual = DualNode { next: None }.to_redacted();
+    assert_eq!(dual.text(), r#"dual "null""#);
+    assert_eq!(dual.json()["next"], ().to_redacted().json());
 }

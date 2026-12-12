@@ -1,6 +1,5 @@
-use redactable::{SensitiveDisplay, Secret};
+use redactable::SensitiveDisplay;
 #[derive(SensitiveDisplay)]
 #[error("{value}")]
-struct Envelope<T> { #[sensitive(Secret)] value: T }
-
-fn main() {}
+struct Envelope<T> {  value:T }
+fn main(){}

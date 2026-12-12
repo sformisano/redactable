@@ -1,18 +1,11 @@
-error[E0277]: `T` cannot be formatted by reference under a redaction policy
- --> tests/ui/generic_declaration_display_missing.rs:2:10
+error[E0277]: `T` has no diagnostic representation
+ --> tests/ui/generic_declaration_display_missing.rs:4:29
   |
-2 | #[derive(SensitiveDisplay)]
-  |          ^^^^^^^^^^^^^^^^ this policy field has no borrowed formatting support
-3 | #[error("{value}")]
-  |          ------- required by this formatting parameter
+4 | struct Envelope<T> {  value:T }
+  |                             ^ the trait `Redactable` is not implemented for `T`
   |
-  = note: text policies format `String`, `Cow<str>`, `&str`, `serde_json::Value`, `SensitiveValue<T, P>`, and supported containers of these
-  = note: for a generic field, declare `T: PolicyDisplay<P>` for `{}` or `T: PolicyDebug<P>` for `{:?}`
-  = note: for a custom leaf type, implement `redactable::PolicyFormat`
-  = note: required for `SecretPolicyKind` to implement `redactable::__private::PolicyKindDisplayFormatting<Secret, T>`
-  = note: required for `T` to implement `PolicyDisplay<Secret>`
-  = note: required for `redactable::__private::PolicyFormattingRef<'_, Secret, T>` to implement `std::fmt::Display`
-help: consider restricting type parameter `T` with trait `PolicyFormat`
+  = note: derive Sensitive, select a policy such as #[sensitive(Secret)], or explicitly approve a public field with #[not_sensitive]
+help: consider restricting type parameter `T` with trait `Redactable`
   |
-4 | struct Envelope<T: redactable::PolicyFormat<redactable::Secret>> { #[sensitive(Secret)] value: T }
-  |                  ++++++++++++++++++++++++++++++++++++++++++++++
+4 | struct Envelope<T: redactable::Redactable> {  value:T }
+  |                  ++++++++++++++++++++++++

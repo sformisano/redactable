@@ -6,7 +6,7 @@
 
 use ::log::kv::{ToValue, Value};
 
-use crate::{RedactedValue, ToRedacted};
+use crate::{Redactable, RedactedValue};
 
 // Resolve the exact log dependency used by this crate in macro expansions.
 #[doc(hidden)]
@@ -35,11 +35,11 @@ macro_rules! __redactable_emit_log {
 /// let field = token.log_redacted_json();
 /// assert_eq!(
 ///     serde_json::to_value(&field).unwrap(),
-///     serde_json::json!({"message": "[REDACTED]"}),
+///     serde_json::json!("[REDACTED]"),
 /// );
 /// log::info!(token = &field; "credential checked");
 /// ```
-pub trait LogRedactedExt: ToRedacted {
+pub trait LogRedactedExt: Redactable {
     /// Runs the producer once and returns its owned [`RedactedValue`].
     ///
     /// A `log` field borrows this value and serializes its JSON representation.
@@ -47,15 +47,14 @@ pub trait LogRedactedExt: ToRedacted {
     ///
     /// # Panics
     ///
-    /// This method inherits the producer's panics, including those from cloning
-    /// a structural producer. See [`ToRedacted::to_redacted`].
+    /// The producer can panic. See [`Redactable::to_redacted`].
     #[must_use]
     fn log_redacted_json(&self) -> RedactedValue {
         self.to_redacted()
     }
 }
 
-impl<T: ToRedacted + ?Sized> LogRedactedExt for T {}
+impl<T: Redactable + ?Sized> LogRedactedExt for T {}
 
 impl ToValue for RedactedValue {
     fn to_value(&self) -> Value<'_> {

@@ -33,12 +33,12 @@ use crate::RedactedValue;
 /// cannot be checked as array indices. Test populated samples as well as
 /// absent optional values and empty collections to exercise intended paths.
 ///
-/// To allow set collapse or custom serialization changes, mark the containing
-/// node opaque and check its exact expected value separately.
+/// A `Secret` number or collection becomes a string. Mark that node opaque
+/// and check its exact marker separately. A collection of producers retains
+/// one entry per element, including equal masked set members.
 ///
-/// The comparison reads `value.json()`, so it follows the documented fallback:
-/// a text-only producer is compared as `{"message": text}` rather than
-/// refused. Assert a text producer's `text()` directly instead.
+/// The comparison reads `value.json()`. A text-only producer contributes
+/// `{"message": text}`. Assert `value.text()` separately for text consumers.
 ///
 /// # Panics
 ///
@@ -48,22 +48,22 @@ use crate::RedactedValue;
 /// ```
 /// # #![allow(hidden_glob_reexports)]
 /// # pub use redactable::*;
-/// use redactable::{Secret, Sensitive, ToRedacted, testing::assert_json_shape};
+/// use redactable::{Secret, Sensitive, Redactable, testing::assert_json_shape};
 /// use serde_json::json;
 ///
-/// #[derive(Clone, serde::Serialize, Sensitive)]
+/// #[derive(serde::Serialize, Sensitive)]
 /// struct Decision {
 ///     #[sensitive(Secret)]
-///     owner: String,
+///     amount: u64,
 ///     #[not_sensitive]
 ///     approved: bool,
 /// }
 /// # fn main() {
-/// let decision = Decision { owner: "Ada".into(), approved: true };
+/// let decision = Decision { amount: 129900, approved: true };
 /// let plain = serde_json::to_value(&decision).unwrap();
-/// let expected = json!({"owner": "[REDACTED]", "approved": true});
+/// let expected = json!({"amount": "[REDACTED]", "approved": true});
 /// let value = decision.to_redacted();
-/// assert_json_shape(&plain, &value, &[]);
+/// assert_json_shape(&plain, &value, &["/amount"]);
 /// assert_eq!(value.json(), expected);
 /// # }
 /// ```
@@ -186,3 +186,6 @@ fn pointer(path: &[String]) -> String {
     }
     pointer
 }
+
+#[cfg(test)]
+mod shape;

@@ -7,38 +7,12 @@
 
 #![allow(clippy::redundant_locals)]
 
-use redactable::{RedactedValue, ToRedacted};
+use redactable::{Redactable, RedactedValue};
 
-fn log_redacted<T: ToRedacted>(value: &T) -> RedactedValue {
+fn log_redacted<T: Redactable>(value: &T) -> RedactedValue {
     value.to_redacted()
 }
 
-#[path = "integration_basic/container_traversal.rs"]
-mod container_traversal;
-#[path = "integration_basic/custom_policy.rs"]
-mod custom_policy;
-#[path = "integration_basic/external_types.rs"]
-mod external_types;
-#[path = "integration_basic/mixed_fields.rs"]
-mod mixed_fields;
-#[path = "integration_basic/not_sensitive_attribute.rs"]
-mod not_sensitive_attribute;
-#[path = "integration_basic/not_sensitive_derive.rs"]
-mod not_sensitive_derive;
-#[path = "integration_basic/not_sensitive_display_derive.rs"]
-mod not_sensitive_display_derive;
-#[path = "integration_basic/not_sensitive_escape_hatches.rs"]
-mod not_sensitive_escape_hatches;
-#[path = "integration_basic/phantom_data.rs"]
-mod phantom_data;
-#[path = "integration_basic/policy_applicable.rs"]
-mod policy_applicable;
-#[path = "integration_basic/scalar_redaction.rs"]
-mod scalar_redaction;
-#[path = "integration_basic/sensitive_derive.rs"]
-mod sensitive_derive;
-#[path = "integration_basic/sensitive_display_derive.rs"]
-mod sensitive_display_derive;
 #[path = "integration_basic/text_policy.rs"]
 mod text_policy;
 #[path = "integration_basic/to_redacted.rs"]

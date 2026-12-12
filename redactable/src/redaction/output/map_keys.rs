@@ -1,10 +1,8 @@
-//! Map-key masking during sensitive producer serialization.
+//! Mask map keys when approved raw Serde enters diagnostics.
 //!
-//! Traversal leaves map keys unchanged. Serialization cannot recover their
-//! policies, so this adapter replaces every map key with a positional
-//! placeholder. Names sent through Serde's struct and variant methods remain
-//! visible. Flattened structs and internally tagged newtype maps use the map
-//! interface, so their field and tag keys are masked too.
+//! Every map entry gets a positional key. Typed structs and variants keep
+//! their labels. Flattened fields emitted as map entries lose those labels.
+//! Typed producer maps handle keys separately in `containers`.
 
 use serde::ser::{
     Error as _, Serialize, SerializeMap, SerializeSeq, SerializeStruct, SerializeStructVariant,
@@ -328,7 +326,12 @@ impl<C: SerializeMap> SerializeMap for MaskedMap<C> {
     type Ok = C::Ok;
     type Error = C::Error;
 
-    fn serialize_key<T: Serialize + ?Sized>(&mut self, _key: &T) -> Result<(), Self::Error> {
+    fn serialize_key<T: Serialize + ?Sized>(&mut self, key: &T) -> Result<(), Self::Error> {
+        // Substitution must never turn a failed JSON key into a successful
+        // entry and thereby disclose a value that would have been discarded.
+        serde_json::value::Serializer
+            .collect_map([(key, ())])
+            .map_err(|_| Self::Error::custom("invalid diagnostic key"))?;
         let key = masked_key(self.next_index);
         self.next_index += 1;
         self.inner.serialize_key(&key)

@@ -1,6 +1,6 @@
 use std::{fs, sync::Mutex};
 
-use redactable::{Secret, Sensitive, ToRedacted, logging::Sink};
+use redactable::{Secret, Sensitive, Redactable, logging::Sink};
 use serde::Serialize;
 use serde_json::{Value, json};
 use slog::{Drain, Logger};

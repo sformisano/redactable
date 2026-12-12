@@ -157,7 +157,7 @@ mod ip {
     use std::net::{Ipv4Addr, Ipv6Addr, SocketAddr, SocketAddrV6};
 
     use proptest::{arbitrary::any, prop_assert_eq, proptest, test_runner::Config};
-    use redactable::{IpAddress, RedactionPolicy, SensitiveWithPolicy};
+    use redactable::{IpAddress, RedactionPolicy};
 
     proptest! {
         #![proptest_config(Config { cases: 128, failure_persistence: None, ..Config::default() })]
@@ -165,9 +165,7 @@ mod ip {
         #[test]
         fn typed_ipv4_preserves_only_last_octet(octets in any::<[u8;4]>()) {
             let address = Ipv4Addr::from(octets);
-            let redacted = address.redact_with_policy(&IpAddress::policy());
-            prop_assert_eq!(redacted.octets(), [0,0,0,octets[3]]);
-            prop_assert_eq!(address.redacted_string(&IpAddress::policy()), Ipv4Addr::new(0,0,0,octets[3]).to_string());
+            prop_assert_eq!(IpAddress::redact(&address), Ipv4Addr::new(0,0,0,octets[3]).to_string());
         }
 
         #[test]
@@ -175,8 +173,7 @@ mod ip {
             // A nonzero first segment makes this an ordinary, non-mapped address.
             segments[0] |= 1;
             let address = Ipv6Addr::from(segments);
-            let redacted = address.redact_with_policy(&IpAddress::policy());
-            prop_assert_eq!(redacted.segments(), [0,0,0,0,0,0,0,segments[7]]);
+            prop_assert_eq!(IpAddress::redact(&address), Ipv6Addr::from([0,0,0,0,0,0,0,segments[7]]).to_string());
         }
 
         #[test]
@@ -186,10 +183,9 @@ mod ip {
             let address = Ipv4Addr::from(octets).to_ipv6_mapped();
             let socket = SocketAddr::V6(SocketAddrV6::new(address, port, flow, scope));
             let expected_ip = Ipv4Addr::new(0,0,0,octets[3]).to_ipv6_mapped();
-            prop_assert_eq!(address.redact_with_policy(&IpAddress::policy()), expected_ip);
+            prop_assert_eq!(IpAddress::redact(&address), expected_ip.to_string());
             let expected_socket = SocketAddr::V6(SocketAddrV6::new(expected_ip,port,flow,scope));
-            prop_assert_eq!(socket.redact_with_policy(&IpAddress::policy()), expected_socket);
-            prop_assert_eq!(socket.redacted_string(&IpAddress::policy()), expected_socket.to_string());
+            prop_assert_eq!(IpAddress::redact(&socket), expected_socket.to_string());
         }
     }
 }

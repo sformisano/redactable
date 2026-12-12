@@ -16,13 +16,13 @@ struct Borrowed<'a, const N: usize> {
 #[derive(Sensitive)]
 struct SelfBound<T> where Self: Payload, <Self as Payload>::Value: Redactable {
     value: <Self as Payload>::Value,
-    marker: PhantomData<T>,
+    #[not_sensitive] marker: PhantomData<T>,
 }
 impl<T> Payload for SelfBound<T> { type Value = SensitiveValue<String, Secret>; }
 #[derive(Sensitive)]
-struct Keyed<K: Ord + redactable::PublicMapKey, V: Redactable> {
+struct Keyed<K: Ord + redactable::PublicMapKey + serde::Serialize, V: Redactable> {
     values: BTreeMap<K,V>,
-    marker: PhantomData<K>,
+    #[not_sensitive] marker: PhantomData<K>,
     #[not_sensitive]
     public: K,
 }

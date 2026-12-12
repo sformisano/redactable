@@ -14,7 +14,7 @@ use std::{
     sync::{Arc, Mutex},
 };
 
-use redactable::{RedactedValue, Secret, Sensitive, ToRedacted, slog::SlogRedactedExt};
+use redactable::{Redactable, RedactedValue, Secret, Sensitive, slog::SlogRedactedExt};
 use redactable_test_fixtures::GenericDualFixture;
 use serde::Serialize;
 use serde_json::Value as JsonValue;
@@ -262,7 +262,7 @@ fn typed_projection_of_erased_input_keeps_review_context_without_promoting_raw_j
 }
 
 #[test]
-fn real_slog_drain_keeps_canary_out_and_documents_borrowed_clone_panic() {
+fn real_slog_drain_keeps_canary_out_with_mutably_borrowed_secret() {
     #[derive(Clone, Sensitive, Serialize)]
     struct Event {
         #[sensitive(Secret)]
@@ -286,7 +286,7 @@ fn real_slog_drain_keeps_canary_out_and_documents_borrowed_clone_panic() {
     let result = catch_unwind(AssertUnwindSafe(|| {
         slog::info!(logger, "borrowed"; "event" => borrowed.to_redacted());
     }));
-    assert!(result.is_err());
+    assert!(result.is_ok());
 }
 
 #[test]
@@ -342,7 +342,7 @@ fn unsized_producer_slog_json_matches_concrete_output() {
         label: "login".to_owned(),
         token: CANARY.to_owned(),
     };
-    let producer: &dyn ToRedacted = &event;
+    let producer: &dyn Redactable = &event;
     let concrete = event.slog_redacted_json();
     let dynamic = producer.slog_redacted_json();
     let expected = CapturedValue::Serde(serde_json::json!({
@@ -360,7 +360,7 @@ fn unsized_producer_slog_json_matches_concrete_output() {
     assert!(!format!("{:?}", dynamic_capture.get("event")).contains(CANARY));
 }
 
-fn log_redacted<T: ToRedacted>(value: &T) -> RedactedValue {
+fn log_redacted<T: Redactable>(value: &T) -> RedactedValue {
     value.to_redacted()
 }
 
@@ -383,7 +383,7 @@ fn composed_producers_preserve_text_and_structured_output_through_real_drain() {
     assert_eq!(
         *values,
         [
-            CapturedValue::Str("[REDACTED]".into()),
+            CapturedValue::Serde(serde_json::json!("[REDACTED]")),
             CapturedValue::Serde(serde_json::json!({"label": "account", "secret": "[REDACTED]"})),
             CapturedValue::Serde(JsonValue::Null),
             CapturedValue::Serde(JsonValue::Null),
@@ -394,23 +394,13 @@ fn composed_producers_preserve_text_and_structured_output_through_real_drain() {
 
 #[test]
 fn display_adapter_emits_selected_text_and_json_through_real_drain() {
-    use std::fmt::{Formatter, Result as FmtResult};
-
-    use redactable::{
-        BypassDisplayRedaction, BypassJsonRedaction, RedactableWithFormatter, slog::SlogRedactedExt,
-    };
+    use redactable::{BypassDisplayRedaction, BypassJsonRedaction, slog::SlogRedactedExt};
 
     struct Divergent {
         json: bool,
     }
 
-    impl RedactableWithFormatter for Divergent {
-        fn fmt_redacted(&self, f: &mut Formatter<'_>) -> FmtResult {
-            f.write_str("FORMATTER")
-        }
-    }
-
-    impl ToRedacted for Divergent {
+    impl Redactable for Divergent {
         fn to_redacted(&self) -> RedactedValue {
             if self.json {
                 BypassJsonRedaction(
@@ -426,14 +416,21 @@ fn display_adapter_emits_selected_text_and_json_through_real_drain() {
     let (logger, captured) = capturing_logger();
     let text = Divergent { json: false };
     let json = Divergent { json: true };
-    assert_eq!(text.redacted_display().to_string(), "FORMATTER");
+    assert_eq!(text.redact_as_string(), "SELECTED");
     slog::info!(logger, "selected text"; "event" => text.slog_redacted());
     slog::info!(logger, "selected JSON text"; "event" => json.slog_redacted());
     assert_eq!(
         *captured.lock().expect("capture lock"),
         vec![
             CapturedValue::Str("SELECTED".to_owned()),
-            CapturedValue::Str("{\"approved\":true,\"owner_name\":\"[REDACTED]\"}".to_owned()),
+            CapturedValue::Str(
+                if cfg!(feature = "mask-map-keys") {
+                    r#"{"[REDACTED-KEY-0]":true,"[REDACTED-KEY-1]":"[REDACTED]"}"#
+                } else {
+                    r#"{"approved":true,"owner_name":"[REDACTED]"}"#
+                }
+                .to_owned()
+            ),
         ]
     );
 }

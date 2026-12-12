@@ -10,7 +10,7 @@ use std::{
 };
 
 use redactable::{
-    BypassDebugRedaction, BypassDisplayRedaction, BypassJsonRedaction, RedactedValue, ToRedacted,
+    BypassDebugRedaction, BypassDisplayRedaction, BypassJsonRedaction, Redactable, RedactedValue,
     logging::{Sink, set_sink},
 };
 use redactable_test_fixtures::GenericDualFixture;
@@ -182,7 +182,7 @@ fn nested_and_queued_fields_use_the_same_declared_projection() {
     {
         struct Counted<'a>(&'a Cell<usize>);
 
-        impl ToRedacted for Counted<'_> {
+        impl Redactable for Counted<'_> {
             fn to_redacted(&self) -> RedactedValue {
                 self.0.set(self.0.get() + 1);
                 GenericDualFixture {

@@ -1,6 +1,6 @@
 //! Sink-value contracts: what each producer builds, and what both accessors answer.
 
-use redactable::{BypassDebugRedaction, BypassDisplayRedaction, ToRedacted};
+use redactable::{BypassDebugRedaction, BypassDisplayRedaction, Redactable};
 
 #[test]
 fn explicit_text_values_preserve_bytes_and_debug() {
@@ -26,9 +26,8 @@ mod json_value {
     use std::collections::{BTreeMap, BTreeSet};
 
     use redactable::{
-        BypassDisplayRedaction, BypassJsonRedaction, Redactable, RedactableMapper,
-        RedactableWithFormatter, RedactableWithMapper, RedactedValue, Secret, Sensitive,
-        SensitiveDual, ToRedacted,
+        BypassDisplayRedaction, BypassJsonRedaction, Redactable, RedactedValue, Secret, Sensitive,
+        SensitiveDual,
     };
     use serde::{Serialize, Serializer, ser::Error};
     use serde_json::{Value, json};
@@ -43,11 +42,11 @@ mod json_value {
     }
 
     // The same trait-bounded sink is used for real and deliberately wrong values.
-    fn record<T: ToRedacted>(value: &T) -> Value {
+    fn record<T: Redactable>(value: &T) -> Value {
         json!({ "result": value.to_redacted().json() })
     }
 
-    fn assert_decision<T: ToRedacted>(value: &T) {
+    fn assert_decision<T: Redactable>(value: &T) {
         assert_eq!(
             record(value),
             json!({"result":{"owner":"[REDACTED]","approved":true}})
@@ -63,7 +62,14 @@ mod json_value {
         }
         .to_redacted();
         for (saved, expected) in [
-            (BypassJsonRedaction(&array).to_redacted(), array),
+            (
+                BypassJsonRedaction(&array).to_redacted(),
+                if cfg!(feature = "mask-map-keys") {
+                    json!([null,{"[REDACTED-KEY-0]":true}])
+                } else {
+                    array
+                },
+            ),
             (
                 BypassDisplayRedaction("declined").to_redacted(),
                 json!({"message": "declined"}),
@@ -79,7 +85,7 @@ mod json_value {
     fn producer_trait_borrows_the_same_saved_value_through_wrappers() {
         use std::{borrow::Cow, ptr, rc::Rc, sync::Arc};
 
-        fn assert_borrowed(producer: &dyn ToRedacted, saved: &RedactedValue) {
+        fn assert_borrowed(producer: &dyn Redactable, saved: &RedactedValue) {
             let Cow::Borrowed(borrowed) = producer.to_redacted_cow() else {
                 panic!("expected a borrowed sink value");
             };
@@ -110,7 +116,7 @@ mod json_value {
             approved: true,
         };
         assert_decision(&decision);
-        assert_eq!(decision.redacted_display().to_string(), "decision true");
+        assert_eq!(decision.redact_as_string(), "decision true");
         assert_eq!(
             serde_json::to_value(&decision).unwrap(),
             json!({"owner":"Ada","approved":true})
@@ -138,12 +144,10 @@ mod json_value {
     }
 
     #[test]
-    fn text_only_and_json_only_values_adapt_instead_of_refusing() {
+    fn text_only_and_json_only_values_provide_both_channels() {
         let text = BypassDisplayRedaction("declined").to_redacted();
         assert_eq!(text.text(), "declined");
         assert_eq!(text.json(), json!({"message": "declined"}));
-        // Not a bare JSON string, which is what the 0.11 encoding produced.
-        assert_ne!(text.json(), json!("declined"));
         assert_eq!(
             BypassDisplayRedaction(String::new()).to_redacted().json(),
             json!({"message": ""})
@@ -151,14 +155,14 @@ mod json_value {
 
         let raw = json!({"owner":"***ce"});
         let structured = BypassJsonRedaction(&raw).to_redacted();
-        assert_eq!(structured.json(), raw);
-        // Compact JSON text, not the `Debug` rendering of the JSON value.
-        assert_eq!(structured.text(), "{\"owner\":\"***ce\"}");
-        assert_ne!(structured.text(), format!("{raw:?}"));
-        assert_eq!(
-            format!("{structured:?}"),
-            "RedactedValue { json: Object {\"owner\": String(\"***ce\")} }"
-        );
+        let expected = if cfg!(feature = "mask-map-keys") {
+            json!({"[REDACTED-KEY-0]":"***ce"})
+        } else {
+            raw
+        };
+        assert_eq!(structured.json(), expected);
+        assert_eq!(structured.text(), expected.to_string());
+        assert_ne!(structured.text(), format!("{expected:?}"));
     }
 
     #[test]
@@ -200,7 +204,10 @@ mod json_value {
             }),
             json!({"result":{"Named":{"token":"[REDACTED]","accepted":true}}})
         );
-        assert_eq!(record(&Event::Count(9)), json!({"result":{"Count":0}}));
+        assert_eq!(
+            record(&Event::Count(9)),
+            json!({"result":{"Count":"[REDACTED]"}})
+        );
     }
 
     #[derive(Clone, Serialize, Sensitive)]
@@ -216,32 +223,22 @@ mod json_value {
     }
 
     #[test]
-    fn optional_empty_map_keys_set_collapse_and_opaque_json_keep_their_contracts() {
+    fn concealed_fields_hide_presence_keys_and_cardinality() {
         let populated = Collections {
             optional: Some("secret".into()),
             map: [("public-key".into(), "secret".into())].into(),
             set: ["first".into(), "second".into()].into(),
             opaque: json!({"arbitrary":[1,2]}),
         };
-        let map_key = if cfg!(feature = "mask-map-keys") {
-            "[REDACTED-KEY-0]"
-        } else {
-            "public-key"
-        };
-        assert_eq!(
-            record(&populated),
-            json!({"result":{"optional":"[REDACTED]","map":{map_key:"[REDACTED]"},"set":["[REDACTED]"],"opaque":"[REDACTED]"}})
-        );
+        let concealed = json!({"result":{"optional":"[REDACTED]","map":"[REDACTED]","set":"[REDACTED]","opaque":"[REDACTED]"}});
+        assert_eq!(record(&populated), concealed);
         let empty = Collections {
             optional: None,
             map: BTreeMap::new(),
             set: BTreeSet::new(),
             opaque: Value::Null,
         };
-        assert_eq!(
-            record(&empty),
-            json!({"result":{"optional":null,"map":{},"set":[],"opaque":"[REDACTED]"}})
-        );
+        assert_eq!(record(&empty), concealed);
     }
 
     #[derive(Clone, Debug)]
@@ -252,14 +249,6 @@ mod json_value {
             Err(S::Error::custom("private serialization failure"))
         }
     }
-
-    impl RedactableWithMapper for FailingSerializer {
-        fn redact_with<M: RedactableMapper>(self, _mapper: &M) -> Self {
-            self
-        }
-    }
-
-    impl Redactable for FailingSerializer {}
 
     #[derive(Clone, Sensitive)]
     struct CustomWire {
@@ -274,11 +263,11 @@ mod json_value {
     }
 
     #[test]
-    fn custom_serializer_observes_redacted_value_and_raw_transport_remains_separate() {
+    fn wire_serializer_is_separate() {
         let value = CustomWire {
             secret: "Ada".into(),
         };
-        assert_eq!(record(&value), json!({"result":"wire:[REDACTED]"}));
+        assert_eq!(record(&value), json!({"result":{"secret":"[REDACTED]"}}));
         assert_eq!(serde_json::to_value(&value).unwrap(), json!("wire:Ada"));
     }
 
@@ -311,7 +300,7 @@ mod json_value {
     #[test]
     fn handwritten_producers_remain_supported() {
         struct Projection;
-        impl ToRedacted for Projection {
+        impl Redactable for Projection {
             fn to_redacted(&self) -> RedactedValue {
                 Decision {
                     owner: "Ada".into(),
@@ -328,13 +317,13 @@ mod json_value {
 mod slog_value {
     use std::{
         cell::Cell,
-        fmt::{Arguments, Formatter, Result as FmtResult},
+        fmt::Arguments,
         sync::{Arc, Mutex},
     };
 
     use redactable::{
-        BypassDisplayRedaction, BypassJsonRedaction, RedactableWithFormatter, RedactedValue,
-        ToRedacted, slog::SlogRedactedExt,
+        BypassDisplayRedaction, BypassJsonRedaction, Redactable, RedactedValue,
+        slog::SlogRedactedExt,
     };
     use serde_json::json;
     use slog::{
@@ -347,12 +336,7 @@ mod slog_value {
         json: bool,
     }
 
-    impl RedactableWithFormatter for Divergent {
-        fn fmt_redacted(&self, f: &mut Formatter<'_>) -> FmtResult {
-            f.write_str("FORMATTER")
-        }
-    }
-    impl ToRedacted for Divergent {
+    impl Redactable for Divergent {
         fn to_redacted(&self) -> RedactedValue {
             self.calls.set(self.calls.get() + 1);
             if self.json {
@@ -383,8 +367,18 @@ mod slog_value {
     }
 
     #[test]
-    fn real_slog_drain_records_selected_text_once_even_when_formatter_disagrees() {
-        for (json, expected) in [(false, "SELECTED"), (true, "{\"selected\":true}")] {
+    fn real_slog_drain_records_selected_text_once() {
+        for (json, expected) in [
+            (false, "SELECTED"),
+            (
+                true,
+                if cfg!(feature = "mask-map-keys") {
+                    "{\"[REDACTED-KEY-0]\":true}"
+                } else {
+                    "{\"selected\":true}"
+                },
+            ),
+        ] {
             let captured = Arc::new(Mutex::new(Vec::new()));
             let logger = Logger::root(Capture(captured.clone()).fuse(), slog::o!());
             let value = Divergent {

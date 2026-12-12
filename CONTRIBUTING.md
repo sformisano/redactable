@@ -15,15 +15,15 @@ owns the product guidance for useful context and protected fields.
 
 ## Voice and structure
 
-Use the [February 10 README](https://github.com/sformisano/redactable/blob/75dc1dd7f923c0ba93054f831c63dc8335026838/README.md)
-as a reference for voice and teaching order. Its API behavior is historical;
-check current source and tests for technical claims.
+Describe the current public API in the guide, reference, examples and skills.
+Keep release history and migration instructions in the changelog.
+Verify each claim against the implementation and a consumer test.
 
 - Address the reader directly. Explain why a constraint exists before listing its traits.
 - Introduce one idea, show a small example, then explain its consequence.
 - Keep structured redaction and formatted redaction in parallel sections. Explain the combined derive after both.
 - Update the paragraph that owns a changed behavior. Avoid appending another qualification elsewhere.
-- Keep disclosure risks beside the affected example. Put detailed restrictions in the reference and old-name mappings in the changelog.
+- Keep disclosure risks beside the affected example. Put detailed restrictions in the reference.
 - Keep ordinary counts and correlation fields useful. Give masking a concrete confidentiality reason in the example's domain.
 - Use `Secret` for credential examples unless the example explicitly justifies partial disclosure.
 - Show the structured adapter when logging fields matter. Identify whole-value placeholders as fallbacks with different output.
@@ -33,7 +33,9 @@ check current source and tests for technical claims.
 ## Examples
 
 Run the documentation examples and their consumer tests after changing a
-runnable example.
+runnable example. For a change to disclosure, check the original wire value,
+selected text, selected JSON and the actual backend record separately.
+Include empty and populated containers when shape or count can be private.
 
 ```sh
 cargo test --locked --doc --workspace --all-features

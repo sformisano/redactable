@@ -4,7 +4,7 @@
 
 use std::cell::RefCell;
 
-use redactable::{BypassJsonRedaction, BypassRedactionMarker, ToRedacted, slog::SlogRedacted};
+use redactable::{BypassJsonRedaction, Redactable};
 use serde::{Serialize, Serializer, ser::Error};
 use serde_json::Value as JsonValue;
 
@@ -87,23 +87,6 @@ fn successful_explicitly_non_sensitive_json_and_slog_output_remains_raw() {
     assert_eq!(
         serializer.get("value"),
         Some(CapturedValue::Serde(expected))
-    );
-}
-
-#[test]
-fn the_marker_wrapper_is_slog_certified_and_delegates_raw_output() {
-    fn assert_slog_certified<T: SlogRedacted>(_: &T) {}
-
-    const RAW_VALUE: &str = "declared-safe-slog-value-b83a";
-    let value = RAW_VALUE.to_owned();
-    let wrapped = BypassRedactionMarker(&value);
-    assert_slog_certified(&wrapped);
-
-    let mut serializer = CapturingSerializer::new();
-    serialize_to_capture(&wrapped, "value", &mut serializer);
-    assert_eq!(
-        serializer.get("value"),
-        Some(CapturedValue::Str(RAW_VALUE.into()))
     );
 }
 

@@ -1,7 +1,7 @@
 // Test: NotSensitiveDisplay on an enum with foreign type fields (std::io::Error,
 // std::num::ParseIntError) and a manual Display impl. No #[not_sensitive] needed.
 // This would have failed before the change because the template-based path
-// required fields to implement RedactableWithFormatter.
+// required fields to implement Redactable.
 
 use std::fmt;
 
@@ -29,10 +29,10 @@ fn main() {
     ));
     let parse_err = MyError::Parse("abc".parse::<i32>().unwrap_err());
 
-    // Verify RedactableWithFormatter delegates to Display
-    let io_displayed = redactable::RedactableWithFormatter::redacted_display(&io_err).to_string();
+    // Verify Redactable delegates to Display
+    let io_displayed = redactable::Redactable::redact_as_string(&io_err);
     assert_eq!(io_displayed, "IO error: file missing");
 
-    let parse_displayed = redactable::RedactableWithFormatter::redacted_display(&parse_err).to_string();
+    let parse_displayed = redactable::Redactable::redact_as_string(&parse_err);
     assert_eq!(parse_displayed, "parse error: invalid digit found in string");
 }

@@ -2,7 +2,7 @@ use std::borrow::Cow;
 
 #[cfg(feature = "log")]
 use ::log::kv::{ToValue, Value};
-use redactable::{RedactedValue, ToRedacted, logging::Sink};
+use redactable::{RedactedValue, Redactable, logging::Sink};
 
 #[derive(Debug, serde::Serialize)]
 struct Undeclared;

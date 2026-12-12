@@ -1,6 +1,6 @@
 use crate::slog_capture::{CapturedValue, CapturingSerializer, serialize_to_capture};
 use redactable::slog::SlogRedactedExt;
-use redactable::{RedactionPolicy, Sensitive, TextPolicyKind, TextRedactionPolicy};
+use redactable::{RedactionPolicy, Sensitive, TextRedactionPolicy};
 use serde::Serialize;
 
 #[test]
@@ -8,11 +8,12 @@ fn applies_custom_policy() {
     #[derive(Clone, Copy)]
     struct CustomCreditCard;
 
-    impl RedactionPolicy for CustomCreditCard {
-        type Kind = TextPolicyKind;
-
-        fn policy() -> TextRedactionPolicy {
-            TextRedactionPolicy::keep_last(4).with_mask_char('X')
+    impl RedactionPolicy<String> for CustomCreditCard {
+        fn redact(value: &String) -> std::borrow::Cow<'_, str> {
+            TextRedactionPolicy::keep_last(4)
+                .with_mask_char('X')
+                .apply_to(value)
+                .into()
         }
     }
 

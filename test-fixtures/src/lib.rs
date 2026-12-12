@@ -5,10 +5,7 @@
 //! inside a consumer test. Both must retain the same production redaction,
 //! including when the `testing` feature is enabled.
 
-use redactable::{
-    Email, Redactable, RedactableMapper, RedactableWithMapper, Secret, Sensitive, SensitiveDisplay,
-    SensitiveDual,
-};
+use redactable::{Email, Secret, Sensitive, SensitiveDisplay, SensitiveDual};
 use std::fmt::Display;
 
 /// Exact README tracing fixture with production-compiled generated `Debug`.
@@ -57,7 +54,7 @@ pub struct FixtureError {
 /// Genuine generic dual derive compiled outside `cfg(test)`.
 #[derive(Clone, SensitiveDual, serde::Serialize)]
 #[error("{label}: {secret}")]
-pub struct GenericDualFixture<T: Display> {
+pub struct GenericDualFixture<T: Display + serde::Serialize> {
     #[not_sensitive]
     pub label: T,
     #[sensitive(Secret)]
@@ -83,18 +80,10 @@ pub struct GenericDualFixture<T: Display> {
 // and every downstream target fails with it.
 
 /// Deliberately private field type for the E0446 guard below.
-#[derive(Clone, Debug, serde::Serialize)]
+#[derive(Clone, Debug, serde::Serialize, redactable::NotSensitive)]
 struct PrivateDetail {
     note: String,
 }
-
-impl RedactableWithMapper for PrivateDetail {
-    fn redact_with<M: RedactableMapper>(self, _mapper: &M) -> Self {
-        self
-    }
-}
-
-impl Redactable for PrivateDetail {}
 
 /// Public type whose field type is private: must compile (see E0446 note above).
 #[derive(Clone, Sensitive, serde::Serialize)]

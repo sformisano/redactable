@@ -5,7 +5,7 @@
 fn reserved_struct_name_keeps_its_fields_without_raw_value_support() {
     use std::collections::BTreeMap;
 
-    use redactable::{Sensitive, ToRedacted};
+    use redactable::{Sensitive, Redactable};
     use serde::Serialize;
     use serde_json::json;
 
@@ -34,7 +34,7 @@ fn reserved_struct_name_keeps_its_fields_without_raw_value_support() {
 
 #[cfg(feature = "raw-json")]
 mod raw_value {
-    use redactable::{Sensitive, ToRedacted};
+    use redactable::{Sensitive, Redactable};
     use serde::Serialize;
     use serde_json::{Value, json, value::RawValue};
 

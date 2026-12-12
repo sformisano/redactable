@@ -1,9 +1,6 @@
 use crate::slog_capture::{CapturedValue, CapturingSerializer, serialize_to_capture};
 use redactable::slog::SlogRedactedExt;
-use redactable::{
-    BypassJsonRedaction, Redactable, RedactableMapper, RedactableWithMapper, RedactedValue, Secret,
-    ToRedacted,
-};
+use redactable::{Redactable, RedactedValue, Secret, Sensitive};
 use serde::Serialize;
 
 #[derive(Clone, Serialize)]
@@ -12,24 +9,22 @@ struct NoDebugEvent {
     secret: String,
 }
 
-impl RedactableWithMapper for NoDebugEvent {
-    fn redact_with<M: RedactableMapper>(mut self, mapper: &M) -> Self {
-        self.secret = mapper.map_sensitive::<_, Secret>(self.secret);
-        self
-    }
-}
-
-impl Redactable for NoDebugEvent {}
-
-// `SlogRedactedExt` is bounded on the producer, so a handwritten `Redactable`
-// type declares its own. `Debug` is still not required anywhere on this path.
-impl ToRedacted for NoDebugEvent {
+impl Redactable for NoDebugEvent {
     fn to_redacted(&self) -> RedactedValue {
-        let redacted = self.clone().redact();
-        BypassJsonRedaction(&redacted).to_redacted()
+        #[derive(Sensitive)]
+        struct View<'a> {
+            #[not_sensitive]
+            public: &'a str,
+            #[sensitive(Secret)]
+            secret: &'a str,
+        }
+        View {
+            public: &self.public,
+            secret: &self.secret,
+        }
+        .to_redacted()
     }
 }
-
 #[test]
 fn slog_redacted_json_does_not_require_debug() {
     const CANARY: &str = "phase02b-no-debug-canary-7391";

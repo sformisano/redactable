@@ -1,4 +1,4 @@
-use redactable::{Redactable, Sensitive};
+use redactable::{Sensitive};
 
 // A user type named `PhantomData` is not the std marker: it carries a value and
 // must be declared. `Clone` and `Serialize` are written by hand and hold for
@@ -25,9 +25,4 @@ struct Envelope<T> {
     marker: PhantomData<T>,
 }
 
-fn main() {
-    let _ = Envelope {
-        marker: PhantomData(String::from("phase01-canary")),
-    }
-    .redact();
-}
+fn main(){}

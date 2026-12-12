@@ -1,0 +1,15 @@
+[workspace]
+[package]
+name = "redactable-history-consumer"
+version = "0.0.0"
+edition = "2024"
+publish = false
+[features]
+mask = ["redactable/mask-map-keys"]
+[dependencies]
+redactable = { path = "../../redactable" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+type-history = "=0.3.3"
+[build-dependencies]
+type-history-build = "=0.3.3"

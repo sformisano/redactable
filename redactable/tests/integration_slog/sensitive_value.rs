@@ -8,10 +8,10 @@ fn slog_serialization_emits_redacted_value() {
     let mut serializer = CapturingSerializer::new();
     serialize_to_capture(&token, "token", &mut serializer);
 
-    if let Some(CapturedValue::Str(value)) = serializer.get("token") {
+    if let Some(CapturedValue::Serde(value)) = serializer.get("token") {
         assert_eq!(value, "[REDACTED]");
     } else {
-        panic!("Expected Str value for 'token' key");
+        panic!("Expected JSON string value for 'token' key");
     }
     assert_eq!(token.expose(), "sk-secret-12345");
 }

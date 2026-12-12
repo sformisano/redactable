@@ -1,18 +1,12 @@
-//! `NotSensitive` and `NotSensitiveDisplay` expansion.
-//!
-//! This module emits the no-op redaction impls and logging integration for types
-//! that are explicitly declared free of sensitive data.
-
-use proc_macro2::{Ident, TokenStream};
-use quote::quote;
-use syn::{Attribute, Error, Generics, Type};
-use syn::{Data, DeriveInput, Result, parse_quote, spanned::Spanned};
-
+//! Whole-type approvals use only the selected public format.
 use crate::{
+    adapters::{self, Native},
     crate_paths::{crate_root, isolate_generated_items},
     fresh_ident::FreshIdentAllocator,
-    output::not_sensitive_to_redacted_impl,
 };
+use proc_macro2::TokenStream;
+use quote::quote;
+use syn::{Attribute, Data, DeriveInput, Error, Result, parse_quote, spanned::Spanned};
 
 /// Rejects `#[sensitive]` and `#[not_sensitive]` attributes on a non-sensitive type.
 ///
@@ -35,12 +29,6 @@ fn reject_sensitivity_attrs(attrs: &[Attribute], data: &Data, macro_name: &str) 
                 format!(
                     "`#[not_sensitive]` attributes are not needed on `{macro_name}` types (the entire type is already non-sensitive)"
                 ),
-            ));
-        }
-        if attr.path().is_ident("redactable") {
-            return Err(Error::new_spanned(
-                attr,
-                "`#[redactable(...)]` is not supported on non-sensitive derives; annotate the specific recursive field of a `Sensitive` type",
             ));
         }
         Ok(())
@@ -70,252 +58,75 @@ fn reject_sensitivity_attrs(attrs: &[Attribute], data: &Data, macro_name: &str) 
                 }
             }
         }
-        Data::Union(_) => {}
+        Data::Union(union) => {
+            return Err(Error::new(union.union_token.span, "unions are unsupported"));
+        }
     }
 
     Ok(())
 }
 
 pub(crate) fn expand_not_sensitive(input: DeriveInput) -> Result<TokenStream> {
-    let mut fresh = FreshIdentAllocator::new(&input);
-    let DeriveInput {
-        ident,
-        generics,
-        data,
-        attrs,
-        ..
-    } = input;
-
-    // Reject unions
-    if let Data::Union(u) = &data {
-        return Err(Error::new(
-            u.union_token.span(),
-            "`NotSensitive` cannot be derived for unions",
-        ));
-    }
-
-    reject_sensitivity_attrs(&attrs, &data, "NotSensitive")?;
-
-    let crate_root = crate_root();
-    let mapper_type = fresh.fresh("__RedactableMapper");
-    let mapper = fresh.fresh("__redactable_mapper");
-
-    // RedactableWithMapper impl (no-op passthrough). Deriving NotSensitive is
-    // an explicit declaration, so the type also gets Redactable and the
-    // `DeclaredNotSensitive` companion the raw-JSON producer is bounded on.
-    let (impl_generics, ty_generics, where_clause) = generics.split_for_impl();
-    let container_impl = quote! {
-        impl #impl_generics #crate_root::RedactableWithMapper for #ident #ty_generics #where_clause {
-            fn redact_with<#mapper_type: #crate_root::RedactableMapper>(self, #mapper: &#mapper_type) -> Self {
-                self
-            }
-        }
-
-        impl #impl_generics #crate_root::Redactable for #ident #ty_generics #where_clause {}
-
-        impl #impl_generics #crate_root::__private::DeclaredNotSensitive for #ident #ty_generics #where_clause {}
-
-        impl #impl_generics #crate_root::PublicMapKey for #ident #ty_generics #where_clause {}
-    };
-
-    // The author declared the whole type public, so the producer serializes the
-    // raw value. `Serialize` is mandatory and is reported on this impl.
-    let to_redacted_impl = not_sensitive_to_redacted_impl(&ident, &generics, &crate_root);
-
-    // slog impl - serialize directly as structured JSON (no redaction needed)
-    #[cfg(feature = "slog")]
-    let slog_impl = {
-        let record = fresh.fresh("__redactable_record");
-        let key = fresh.fresh("key");
-        let serializer = fresh.fresh("serializer");
-        let slog_crate = quote! { #crate_root::__private::slog };
-        let mut slog_generics = generics.clone();
-        let (_, ty_generics, _) = slog_generics.split_for_impl();
-        let self_ty: Type = parse_quote!(#ident #ty_generics);
-        slog_generics
-            .make_where_clause()
-            .predicates
-            .push(parse_quote!(#self_ty: #crate_root::__private::serde::Serialize));
-        let (slog_impl_generics, slog_ty_generics, slog_where_clause) =
-            slog_generics.split_for_impl();
-        quote! {
-            impl #slog_impl_generics #slog_crate::Value for #ident #slog_ty_generics #slog_where_clause {
-                fn serialize(
-                    &self,
-                    #record: &#slog_crate::Record<'_>,
-                    #key: #slog_crate::Key,
-                    #serializer: &mut dyn #slog_crate::Serializer,
-                ) -> #slog_crate::Result {
-                    #crate_root::slog::__slog_serialize_not_sensitive(self, #record, #key, #serializer)
-                }
-            }
-
-            impl #slog_impl_generics #crate_root::slog::SlogRedacted for #ident #slog_ty_generics #slog_where_clause {}
-        }
-    };
-
-    #[cfg(not(feature = "slog"))]
-    let slog_impl = quote! {};
-
-    // tracing impl
-    #[cfg(feature = "tracing")]
-    let tracing_impl = {
-        let (tracing_impl_generics, tracing_ty_generics, tracing_where_clause) =
-            generics.split_for_impl();
-        quote! {
-            impl #tracing_impl_generics #crate_root::tracing::TracingRedacted for #ident #tracing_ty_generics #tracing_where_clause {}
-        }
-    };
-
-    #[cfg(not(feature = "tracing"))]
-    let tracing_impl = quote! {};
-
-    let generated = quote! {
-        #container_impl
-        #to_redacted_impl
-        #crate_root::__private::with_slog! { #slog_impl }
-        #crate_root::__private::with_tracing! { #tracing_impl }
-    };
-    Ok(isolate_generated_items(generated, &fresh))
+    expand(input, false)
 }
-
 pub(crate) fn expand_not_sensitive_display(input: DeriveInput) -> Result<TokenStream> {
-    let mut fresh = FreshIdentAllocator::new(&input);
-    let DeriveInput {
-        ident,
-        generics,
-        data,
-        attrs,
-        ..
-    } = input;
-
-    // Reject unions
-    if let Data::Union(u) = &data {
-        return Err(Error::new(
-            u.union_token.span(),
-            "`NotSensitiveDisplay` cannot be derived for unions",
-        ));
-    }
-
-    reject_sensitivity_attrs(&attrs, &data, "NotSensitiveDisplay")?;
-
-    let crate_root = crate_root();
-    let mapper_type = fresh.fresh("__RedactableMapper");
-    let mapper = fresh.fresh("__redactable_mapper");
-    let formatter = fresh.fresh("__redactable_f");
-
-    let (container_impl, redacted_display_impl) = not_sensitive_display_core_impls(
-        &ident,
-        &generics,
-        &crate_root,
-        &mapper_type,
-        &mapper,
-        &formatter,
-    );
-
-    // tracing impl - uses the original generics (no extra Display bounds needed for marker trait)
-    #[cfg(feature = "tracing")]
-    let tracing_impl = {
-        let (tracing_impl_generics, tracing_ty_generics, tracing_where_clause) =
-            generics.split_for_impl();
-        quote! {
-            impl #tracing_impl_generics #crate_root::tracing::TracingRedacted for #ident #tracing_ty_generics #tracing_where_clause {}
-        }
-    };
-
-    #[cfg(not(feature = "tracing"))]
-    let tracing_impl = quote! {};
-
-    // slog impl
-    #[cfg(feature = "slog")]
-    let slog_impl = {
-        let record = fresh.fresh("__redactable_record");
-        let key = fresh.fresh("key");
-        let serializer = fresh.fresh("serializer");
-        let redacted = fresh.fresh("__redactable_value");
-        let slog_crate = quote! { #crate_root::__private::slog };
-        let mut slog_generics = generics;
-        let (_, ty_generics, _) = slog_generics.split_for_impl();
-        let self_ty: Type = syn::parse_quote!(#ident #ty_generics);
-        slog_generics
-            .make_where_clause()
-            .predicates
-            .push(syn::parse_quote!(#self_ty: #crate_root::RedactableWithFormatter));
-        let (slog_impl_generics, slog_ty_generics, slog_where_clause) =
-            slog_generics.split_for_impl();
-        quote! {
-            impl #slog_impl_generics #slog_crate::Value for #ident #slog_ty_generics #slog_where_clause {
-                fn serialize(
-                    &self,
-                    #record: &#slog_crate::Record<'_>,
-                    #key: #slog_crate::Key,
-                    #serializer: &mut dyn #slog_crate::Serializer,
-                ) -> #slog_crate::Result {
-                    let #redacted = #crate_root::RedactableWithFormatter::redacted_display(self);
-                    #serializer.emit_arguments(#key, &format_args!("{}", #redacted))
-                }
-            }
-
-            impl #slog_impl_generics #crate_root::slog::SlogRedacted for #ident #slog_ty_generics #slog_where_clause {}
-        }
-    };
-
-    #[cfg(not(feature = "slog"))]
-    let slog_impl = quote! {};
-
-    let generated = quote! {
-        #container_impl
-        #redacted_display_impl
-        #crate_root::__private::with_slog! { #slog_impl }
-        #crate_root::__private::with_tracing! { #tracing_impl }
-    };
-    Ok(isolate_generated_items(generated, &fresh))
+    expand(input, true)
 }
 
-fn not_sensitive_display_core_impls(
-    ident: &Ident,
-    generics: &Generics,
-    crate_root: &TokenStream,
-    mapper_type: &Ident,
-    mapper: &Ident,
-    formatter: &Ident,
-) -> (TokenStream, TokenStream) {
-    let (container_impl_generics, container_ty_generics, container_where_clause) =
-        generics.split_for_impl();
-    let container_impl = quote! {
-        impl #container_impl_generics #crate_root::RedactableWithMapper for #ident #container_ty_generics #container_where_clause {
-            fn redact_with<#mapper_type: #crate_root::RedactableMapper>(self, #mapper: &#mapper_type) -> Self {
-                self
-            }
-        }
-
-        impl #container_impl_generics #crate_root::Redactable for #ident #container_ty_generics #container_where_clause {}
+fn expand(input: DeriveInput, display: bool) -> Result<TokenStream> {
+    let root = crate_root();
+    let mut fresh = FreshIdentAllocator::new(&input);
+    let name = &input.ident;
+    let mut generics = input.generics.clone();
+    reject_sensitivity_attrs(
+        &input.attrs,
+        &input.data,
+        if display {
+            "NotSensitiveDisplay"
+        } else {
+            "NotSensitive"
+        },
+    )?;
+    let bound = if display {
+        parse_quote!(Self: ::core::fmt::Display)
+    } else {
+        parse_quote!(Self: #root::__private::serde::Serialize)
     };
-
-    let mut display_generics = generics.clone();
-    let (_, display_ty, _) = generics.split_for_impl();
-    let display_self_ty: Type = parse_quote!(#ident #display_ty);
-    display_generics
-        .make_where_clause()
-        .predicates
-        .push(parse_quote!(#display_self_ty: ::core::fmt::Display));
-    let (display_impl_generics, display_ty_generics, display_where_clause) =
-        display_generics.split_for_impl();
-    let redacted_display_impl = quote! {
-        impl #display_impl_generics #crate_root::RedactableWithFormatter for #ident #display_ty_generics #display_where_clause {
-            fn fmt_redacted(&self, #formatter: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
-                ::core::fmt::Display::fmt(self, #formatter)
+    generics.make_where_clause().predicates.push(bound);
+    let (ig, tg, wc) = generics.split_for_impl();
+    let native = adapters::expand(
+        &mut fresh,
+        &generics,
+        name,
+        if display {
+            Native::Text
+        } else {
+            Native::Public
+        },
+    );
+    let body = if display {
+        quote! {
+            impl #ig #root::Redactable for #name #tg #wc {
+                fn to_redacted(&self) -> #root::RedactedValue {
+                    #root::Redactable::to_redacted(&#root::BypassDisplayRedaction(self))
+                }
             }
         }
-
-        impl #display_impl_generics #crate_root::__private::DeclaredFormatting for #ident #display_ty_generics #display_where_clause {}
-
-        impl #display_impl_generics #crate_root::ToRedacted for #ident #display_ty_generics #display_where_clause {
-            fn to_redacted(&self) -> #crate_root::RedactedValue {
-                #crate_root::__private::generated_redacted_display(self)
+    } else {
+        let ser = fresh.fresh("__RedactableSerializer");
+        let s = fresh.fresh("__redactable_serializer");
+        quote! {
+            impl #ig #root::PublicMapKey for #name #tg #wc {}
+            impl #ig #root::__private::DeclaredNotSensitive for #name #tg #wc {}
+            impl #ig #root::Redactable for #name #tg #wc {
+                fn to_redacted(&self) -> #root::RedactedValue { #root::__private::declared_json(self) }
+                fn __serialize_redacted<#ser: #root::__private::serde::Serializer>(
+                    &self, #s: #ser, _: #root::__private::projection::Mode,
+                ) -> ::core::result::Result<#ser::Ok, #ser::Error> {
+                    #root::__private::serde::Serialize::serialize(&#root::__private::projection::Public(self),#s)
+                }
             }
         }
     };
-
-    (container_impl, redacted_display_impl)
+    Ok(isolate_generated_items(quote! {#body #native}, &fresh))
 }

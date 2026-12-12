@@ -1,18 +1,28 @@
-error[E0277]: `T` cannot be formatted by reference under a redaction policy
- --> tests/ui/generic_declaration_both_missing.rs:2:10
+error[E0277]: `T` doesn't implement `std::fmt::Display`
+ --> tests/ui/generic_declaration_both_missing.rs:4:10
   |
-2 | #[derive(SensitiveDisplay)]
-  |          ^^^^^^^^^^^^^^^^ this policy field has no borrowed formatting support
-3 | #[error("{value} {value:?}")]
+4 | #[derive(SensitiveDisplay)]
+  |          ^^^^^^^^^^^^^^^^ `T` cannot be formatted with the default formatter
+5 | #[error("{value} {value:?}")]
   |          ------- required by this formatting parameter
   |
-  = note: text policies format `String`, `Cow<str>`, `&str`, `serde_json::Value`, `SensitiveValue<T, P>`, and supported containers of these
-  = note: for a generic field, declare `T: PolicyDisplay<P>` for `{}` or `T: PolicyDebug<P>` for `{:?}`
-  = note: for a custom leaf type, implement `redactable::PolicyFormat`
-  = note: required for `SecretPolicyKind` to implement `redactable::__private::PolicyKindDisplayFormatting<Secret, T>`
-  = note: required for `T` to implement `PolicyDisplay<Secret>`
-  = note: required for `redactable::__private::PolicyFormattingRef<'_, Secret, T>` to implement `std::fmt::Display`
-help: consider further restricting type parameter `T` with trait `PolicyFormat`
+  = note: in format strings you may be able to use `{:?}` (or {:#?} for pretty-print) instead
+  = note: required for `&T` to implement `std::fmt::Display`
+help: consider restricting type parameter `T` with trait `Display`
   |
-4 | struct Envelope<T: PolicyDebug<Secret> + redactable::PolicyFormat<redactable::Secret>> { #[sensitive(Secret)] value: T }
-  |                                        ++++++++++++++++++++++++++++++++++++++++++++++
+6 | struct Envelope<T: std::fmt::Display> { #[not_sensitive] value:T }
+  |                  +++++++++++++++++++
+
+error[E0277]: `T` doesn't implement `std::fmt::Debug`
+ --> tests/ui/generic_declaration_both_missing.rs:4:10
+  |
+4 | #[derive(SensitiveDisplay)]
+  |          ^^^^^^^^^^^^^^^^ `T` cannot be formatted using `{:?}` because it doesn't implement `std::fmt::Debug`
+5 | #[error("{value} {value:?}")]
+  |                  --------- required by this formatting parameter
+  |
+  = note: required for `&T` to implement `std::fmt::Debug`
+help: consider restricting type parameter `T` with trait `Debug`
+  |
+6 | struct Envelope<T: std::fmt::Debug> { #[not_sensitive] value:T }
+  |                  +++++++++++++++++

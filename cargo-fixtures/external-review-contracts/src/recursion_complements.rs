@@ -1,9 +1,9 @@
 // Qualified type paths intentionally exercise derive name resolution.
-use redactable::{Redactable, RedactableWithFormatter, Sensitive, SensitiveDisplay};
 use redactable::{Secret, SensitiveValue};
+use redactable::{Sensitive, SensitiveDisplay, Redactable};
 
 mod other {
-    use redactable::{Redactable, Sensitive};
+    use redactable::{Sensitive, Redactable};
 
     #[derive(Clone, serde::Serialize, Sensitive)]
     pub struct Node<T: Redactable> {
@@ -16,11 +16,11 @@ struct Node<T: Redactable> {
     child: crate::recursion_complements::other::Node<T>,
 }
 
-fn redact_unrelated<T: Redactable>(value: Node<T>) -> Node<T>
+fn redact_unrelated<T: Redactable>(value: Node<T>) -> redactable::RedactedValue
 where
     crate::recursion_complements::other::Node<T>: Redactable,
 {
-    value.redact()
+    value.to_redacted()
 }
 
 #[derive(Clone, serde::Serialize, Sensitive)]
@@ -53,8 +53,8 @@ pub fn exercise() {
             value: SensitiveValue::<String, Secret>::from(String::from("secret")),
         },
     });
-    let _ = MutualA { next: None }.redact();
-    let _ = MutualB { next: None }.redact();
-    let _ = DisplayA { next: None }.redacted_display().to_string();
-    let _ = DisplayB { next: None }.redacted_display().to_string();
+    let _ = MutualA { next: None }.to_redacted();
+    let _ = MutualB { next: None }.to_redacted();
+    let _ = DisplayA { next: None }.redact_as_string();
+    let _ = DisplayB { next: None }.redact_as_string();
 }

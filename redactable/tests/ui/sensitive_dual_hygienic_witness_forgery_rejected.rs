@@ -6,10 +6,8 @@ const CANARY: &str = "dual-forgery-secret-canary";
 #[sensitive(dual)]
 struct ApiKey(#[sensitive(redactable::Token)] String);
 
-impl redactable::RedactableWithFormatter for ApiKey {
-    fn fmt_redacted(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        formatter.write_str("manual formatter")
-    }
+impl redactable::Redactable for ApiKey {
+    fn to_redacted(&self)->redactable::RedactedValue{redactable::Redactable::to_redacted(&())}
 }
 
 impl redactable::__private::SensitiveDisplayDeriveWitness for ApiKey {}

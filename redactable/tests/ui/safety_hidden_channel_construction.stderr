@@ -1,137 +1,88 @@
-error[E0308]: mismatched types
-  --> tests/ui/safety_hidden_channel_construction.rs:17:37
-   |
-17 |     let _ = generated_redacted_json(arbitrary.clone());
-   |             ----------------------- ^^^^^^^^^^^^^^^^^ expected `&_`, found `Value`
-   |             |
-   |             arguments to this function are incorrect
-   |
-   = note: expected reference `&_`
-                   found enum `serde_json::Value`
-note: function defined here
-  --> src/redaction/output.rs
-   |
-   | pub fn generated_redacted_json<T: Redactable + Clone + Serialize>(value: &T) -> RedactedValue {
-   |        ^^^^^^^^^^^^^^^^^^^^^^^
-help: consider borrowing here
-   |
-17 |     let _ = generated_redacted_json(&arbitrary.clone());
-   |                                     +
+error[E0277]: `Value` has no diagnostic representation
+ --> tests/ui/safety_hidden_channel_construction.rs:4:20
+  |
+4 |     let _=snapshot(&raw);
+  |           -------- ^^^^ the trait `Redactable` is not implemented for `Value`
+  |           |
+  |           required by a bound introduced by this call
+  |
+  = note: derive Sensitive, select a policy such as #[sensitive(Secret)], or explicitly approve a public field with #[not_sensitive]
+  = help: the following other types implement trait `Redactable`:
+            &T
+            &[T]
+            &mut T
+            &mut [T]
+            ()
+            (A, B)
+            (A, B, C)
+            (A, B, C, D)
+          and $N others
+note: required by a bound in `redactable::__private::projection::snapshot`
+ --> src/redaction/output/projection.rs
+  |
+  | pub fn snapshot<T: Redactable>(v: &T) -> RedactedValue {
+  |                    ^^^^^^^^^^ required by this bound in `snapshot`
 
-error[E0277]: `serde_json::Value` has no declared redaction behavior
-  --> tests/ui/safety_hidden_channel_construction.rs:18:37
-   |
-18 |     let _ = generated_redacted_dual(&arbitrary, arbitrary.clone());
-   |             ----------------------- ^^^^^^^^^^ this value needs a redaction declaration
-   |             |
-   |             required by a bound introduced by this call
-   |
-   = help: the trait `Redactable` is not implemented for `serde_json::Value`
-   = note: derive `Sensitive` on a local container, or choose `#[sensitive(Secret)]` to mask a supported field or `#[not_sensitive]` to expose it
-   = note: use `SensitiveValue<T, P>` when `T: SensitiveWithPolicy<P>` (for example, `String`), or declare a whole value public with `BypassRedaction<T>`
-   = help: the following other types implement trait `Redactable`:
-             (T0, T1)
-             (T0, T1, T2)
-             (T0, T1, T2, T3)
-             (T0,)
-             Arc<T>
-             BTreeMap<K, V>
-             BTreeSet<T>
-             Box<T>
-           and $N others
-note: required by a bound in `redactable::__private::generated_redacted_dual`
-  --> src/redaction/output.rs
-   |
-   | pub fn generated_redacted_dual<T>(value: &T) -> RedactedValue
-   |        ----------------------- required by a bound in this function
-   | where
-   |     T: Redactable + Clone + Serialize + DeclaredFormatting,
-   |        ^^^^^^^^^^ required by this bound in `generated_redacted_dual`
+error[E0277]: the trait bound `Value: redactable::__private::DeclaredNotSensitive` is not satisfied
+ --> tests/ui/safety_hidden_channel_construction.rs:5:25
+  |
+5 |     let _=declared_json(&raw);
+  |           ------------- ^^^^ the trait `redactable::__private::DeclaredNotSensitive` is not implemented for `Value`
+  |           |
+  |           required by a bound introduced by this call
+  |
+note: required by a bound in `redactable::__private::declared_json`
+ --> src/redaction/output.rs
+  |
+  | pub fn declared_json<T: crate::__private::DeclaredNotSensitive + Serialize + ?Sized>(
+  |                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ required by this bound in `declared_json`
 
-error[E0061]: this function takes 1 argument but 2 arguments were supplied
-  --> tests/ui/safety_hidden_channel_construction.rs:18:13
-   |
-18 |     let _ = generated_redacted_dual(&arbitrary, arbitrary.clone());
-   |             ^^^^^^^^^^^^^^^^^^^^^^^             ----------------- unexpected argument #2 of type `serde_json::Value`
-   |
-note: function defined here
-  --> src/redaction/output.rs
-   |
-   | pub fn generated_redacted_dual<T>(value: &T) -> RedactedValue
-   |        ^^^^^^^^^^^^^^^^^^^^^^^
-help: remove the extra argument
-   |
-18 -     let _ = generated_redacted_dual(&arbitrary, arbitrary.clone());
-18 +     let _ = generated_redacted_dual(&arbitrary);
-   |
+error[E0277]: `str` has no diagnostic representation
+ --> tests/ui/safety_hidden_channel_construction.rs:6:20
+  |
+6 |     let _=template("private");
+  |           -------- ^^^^^^^^^ the trait `Redactable` is not implemented for `str`
+  |           |
+  |           required by a bound introduced by this call
+  |
+  = note: derive Sensitive, select a policy such as #[sensitive(Secret)], or explicitly approve a public field with #[not_sensitive]
+  = help: the following other types implement trait `Redactable`:
+            &T
+            &[T]
+            &mut T
+            &mut [T]
+            ()
+            (A, B)
+            (A, B, C)
+            (A, B, C, D)
+          and $N others
+note: required by a bound in `redactable::__private::template`
+ --> src/redaction/output.rs
+  |
+  | pub fn template<T: Redactable + ?Sized>(v: &T) -> RedactedValue {
+  |                    ^^^^^^^^^^ required by this bound in `template`
 
-error[E0277]: `str` has no declared redacted formatting
-  --> tests/ui/safety_hidden_channel_construction.rs:20:40
-   |
-20 |     let _ = generated_redacted_display("plain");
-   |             -------------------------- ^^^^^^^ this formatted field needs a redaction declaration
-   |             |
-   |             required by a bound introduced by this call
-   |
-   = help: the trait `DeclaredFormatting` is not implemented for `str`
-   = note: select `#[sensitive(Policy)]`, use a declared type, or explicitly mark the field `#[not_sensitive]`
-   = note: for a local container, derive `SensitiveDisplay` or `SensitiveDual` and declare its formatted fields; reviewed manual formatters may implement `redactable::DeclaredFormatting`
-   = help: the following other types implement trait `DeclaredFormatting`:
-             &T
-             (T0, T1)
-             (T0, T1, T2)
-             (T0, T1, T2, T3)
-             (T0,)
-             Arc<T>
-             BTreeMap<K, V>
-             BTreeSet<T>
-           and $N others
-note: required by a bound in `redactable::__private::generated_redacted_display`
-  --> src/redaction/output.rs
-   |
-   | pub fn generated_redacted_display<T: DeclaredFormatting + ?Sized>(value: &T) -> RedactedValue {
-   |                                      ^^^^^^^^^^^^^^^^^^ required by this bound in `generated_redacted_display`
-
-error[E0277]: `std::string::String` has no declared redaction behavior
-  --> tests/ui/safety_hidden_channel_construction.rs:21:37
-   |
-21 |     let _ = generated_redacted_json(&String::from("raw"));
-   |             ----------------------- ^^^^^^^^^^^^^^^^^^^^ this value needs a redaction declaration
-   |             |
-   |             required by a bound introduced by this call
-   |
-   = help: the trait `Redactable` is not implemented for `std::string::String`
-   = note: derive `Sensitive` on a local container, or choose `#[sensitive(Secret)]` to mask a supported field or `#[not_sensitive]` to expose it
-   = note: use `SensitiveValue<T, P>` when `T: SensitiveWithPolicy<P>` (for example, `String`), or declare a whole value public with `BypassRedaction<T>`
-   = help: the following other types implement trait `Redactable`:
-             (T0, T1)
-             (T0, T1, T2)
-             (T0, T1, T2, T3)
-             (T0,)
-             Arc<T>
-             BTreeMap<K, V>
-             BTreeSet<T>
-             Box<T>
-           and $N others
-note: required by a bound in `redactable::__private::generated_redacted_json`
-  --> src/redaction/output.rs
-   |
-   | pub fn generated_redacted_json<T: Redactable + Clone + Serialize>(value: &T) -> RedactedValue {
-   |                                   ^^^^^^^^^^ required by this bound in `generated_redacted_json`
-
-error[E0277]: `std::string::String` is not declared free of sensitive data
-  --> tests/ui/safety_hidden_channel_construction.rs:22:37
-   |
-22 |     let _ = generated_declared_json(&String::from("raw"));
-   |             ----------------------- ^^^^^^^^^^^^^^^^^^^^ this value has no public declaration
-   |             |
-   |             required by a bound introduced by this call
-   |
-   = help: the trait `redactable::__private::DeclaredNotSensitive` is not implemented for `std::string::String`
-   = note: derive `NotSensitive` on the type to declare it public
-   = note: or log a value you do not own through `BypassJsonRedaction`
-note: required by a bound in `redactable::__private::generated_declared_json`
-  --> src/redaction/output.rs
-   |
-   | pub fn generated_declared_json<T: DeclaredNotSensitive + Serialize + ?Sized>(
-   |                                   ^^^^^^^^^^^^^^^^^^^^ required by this bound in `generated_declared_json`
+error[E0277]: `std::string::String` has no diagnostic representation
+ --> tests/ui/safety_hidden_channel_construction.rs:7:16
+  |
+7 |     let _=dual(&String::from("private"));
+  |           ---- ^^^^^^^^^^^^^^^^^^^^^^^^ the trait `Redactable` is not implemented for `std::string::String`
+  |           |
+  |           required by a bound introduced by this call
+  |
+  = note: derive Sensitive, select a policy such as #[sensitive(Secret)], or explicitly approve a public field with #[not_sensitive]
+  = help: the following other types implement trait `Redactable`:
+            &T
+            &[T]
+            &mut T
+            &mut [T]
+            ()
+            (A, B)
+            (A, B, C)
+            (A, B, C, D)
+          and $N others
+note: required by a bound in `redactable::__private::dual`
+ --> src/redaction/output.rs
+  |
+  | pub fn dual<T: Redactable>(v: &T) -> RedactedValue {
+  |                ^^^^^^^^^^ required by this bound in `dual`

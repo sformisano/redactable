@@ -1,6 +1,6 @@
 use std::cell::RefCell;
 
-use redactable::{NotSensitive, ToRedacted};
+use redactable::{NotSensitive, Redactable};
 
 type CellAlias<T> = RefCell<T>;
 

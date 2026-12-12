@@ -1,7 +1,6 @@
-use redactable::__private::DeclaredFormatting;
 // Qualified type paths intentionally exercise derive name resolution.
-use redactable::{Redactable, RedactableWithFormatter, Sensitive, SensitiveDisplay, SensitiveDual};
 use redactable::{Secret, SensitiveValue};
+use redactable::{Sensitive, SensitiveDisplay, SensitiveDual, Redactable};
 
 #[derive(Clone, serde::Serialize, Sensitive)]
 pub struct SelfNode<T: Redactable> {
@@ -11,23 +10,21 @@ pub struct SelfNode<T: Redactable> {
 
 #[derive(SensitiveDisplay)]
 #[error("self {value:?} {next:?}")]
-pub struct SelfDisplayNode<T: DeclaredFormatting> {
+pub struct SelfDisplayNode<T: Redactable> {
     value: T,
     next: Option<Box<self::SelfDisplayNode<T>>>,
 }
 
 #[derive(Clone, serde::Serialize, SensitiveDual)]
 #[error("dual {value:?} {next:?}")]
-pub struct SelfDualNode<T: Redactable + DeclaredFormatting> {
+pub struct SelfDualNode<T: Redactable> {
     value: T,
     next: Option<Box<self::SelfDualNode<T>>>,
 }
 
 pub mod tree {
-    use redactable::__private::DeclaredFormatting;
-    use redactable::{
-        Redactable, RedactableWithFormatter, Secret, Sensitive, SensitiveDisplay, SensitiveValue,
-    };
+
+    use redactable::{Secret, Sensitive, SensitiveDisplay, SensitiveValue, Redactable};
 
     #[derive(Clone, serde::Serialize, Sensitive)]
     pub enum Tree<T: Redactable> {
@@ -36,7 +33,7 @@ pub mod tree {
     }
 
     #[derive(SensitiveDisplay)]
-    pub enum DisplayTree<T: DeclaredFormatting> {
+    pub enum DisplayTree<T: Redactable> {
         #[error("branch {0:?} {1:?}")]
         Branch(T, Box<self::DisplayTree<T>>),
         #[error("leaf {0:?}")]
@@ -50,15 +47,14 @@ pub mod tree {
                 String::from("secret"),
             ))),
         )
-        .redact();
+        .to_redacted();
         let _ = DisplayTree::Branch(
             SensitiveValue::<String, Secret>::from(String::from("secret")),
             Box::new(DisplayTree::Leaf(SensitiveValue::<String, Secret>::from(
                 String::from("secret"),
             ))),
         )
-        .redacted_display()
-        .to_string();
+        .redact_as_string();
     }
 }
 
@@ -67,17 +63,16 @@ pub fn exercise() {
         value: SensitiveValue::<String, Secret>::from(String::from("secret")),
         next: None,
     }
-    .redact();
+    .to_redacted();
     let _ = SelfDisplayNode {
         value: SensitiveValue::<String, Secret>::from(String::from("secret")),
         next: None,
     }
-    .redacted_display()
-    .to_string();
+    .redact_as_string();
     let _ = SelfDualNode {
         value: SensitiveValue::<String, Secret>::from(String::from("secret")),
         next: None,
     }
-    .redact();
+    .to_redacted();
     tree::exercise();
 }

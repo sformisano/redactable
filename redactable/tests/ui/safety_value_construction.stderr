@@ -69,13 +69,13 @@ error[E0277]: the trait bound `RedactedValue: From<std::string::String>` is not 
    |
    = note: required for `std::string::String` to implement `Into<RedactedValue>`
 
-error[E0277]: the trait bound `RedactedValue: From<serde_json::Value>` is not satisfied
+error[E0277]: the trait bound `RedactedValue: From<Value>` is not satisfied
   --> tests/ui/safety_value_construction.rs:12:40
    |
 12 |     let _: RedactedValue = raw.clone().into();
-   |                                        ^^^^ the trait `From<serde_json::Value>` is not implemented for `RedactedValue`
+   |                                        ^^^^ the trait `From<Value>` is not implemented for `RedactedValue`
    |
-   = note: required for `serde_json::Value` to implement `Into<RedactedValue>`
+   = note: required for `Value` to implement `Into<RedactedValue>`
 
 error[E0277]: the trait bound `RedactedValue: serde::Deserialize<'de>` is not satisfied
   --> tests/ui/safety_value_construction.rs:13:28
@@ -87,13 +87,13 @@ error[E0277]: the trait bound `RedactedValue: serde::Deserialize<'de>` is not sa
    = note: for types from other crates check whether the crate offers a `serde` feature flag
    = help: the following other types implement trait `serde_core::de::Deserialize<'de>`:
              &'a Path
+             &'a RawValue
              &'a [u8]
              &'a str
              ()
              (T,)
              (T0, T1)
              (T0, T1, T2)
-             (T0, T1, T2, T3)
            and $N others
 note: required by a bound in `serde_json::from_str`
   --> $CARGO/serde_json-$VERSION/src/de.rs

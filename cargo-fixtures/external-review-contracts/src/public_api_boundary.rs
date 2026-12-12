@@ -4,23 +4,13 @@
 // with `error[E0446]: private type `PrivateDetail` in public interface`. This
 // fixture is a real downstream consumer, so the public/private boundary here is
 // the one a library author actually hits.
-use redactable::{
-    Redactable, RedactableMapper, RedactableWithMapper, Secret, Sensitive, ToRedacted,
-};
+use redactable::{Secret, Sensitive, Redactable};
 use serde::Serialize;
 
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, Serialize, redactable::NotSensitive)]
 struct PrivateDetail {
     note: String,
 }
-
-impl RedactableWithMapper for PrivateDetail {
-    fn redact_with<M: RedactableMapper>(self, _mapper: &M) -> Self {
-        self
-    }
-}
-
-impl Redactable for PrivateDetail {}
 
 /// Public named struct holding a private field type.
 #[derive(Clone, Sensitive, Serialize)]
@@ -36,7 +26,7 @@ pub struct PublicTuple(#[sensitive(Secret)] pub String, PrivateDetail);
 
 /// Public generic struct holding a private field type.
 #[derive(serde::Serialize, Clone, Sensitive)]
-pub struct PublicGeneric<T> {
+pub struct PublicGeneric<T: Serialize> {
     #[not_sensitive]
     pub label: T,
     detail: PrivateDetail,
@@ -53,23 +43,21 @@ pub fn exercise() {
         token: "token-canary".to_owned(),
         detail: detail(),
     };
-    let redacted = event.clone().redact();
-    assert_eq!(redacted.token, "[REDACTED]");
-    // The unannotated private field is walked, not redacted.
-    assert_eq!(redacted.detail.note, "note-canary");
-
-    // The same shape through the generated producer.
+    assert_eq!(event.to_redacted().json()["detail"]["note"], "note-canary");
     let output = event.to_redacted().json().to_string();
     assert!(output.contains("[REDACTED]"));
     assert!(!output.contains("token-canary"));
 
-    let tuple = PublicTuple("token-canary".to_owned(), detail()).redact();
-    assert_eq!(tuple.0, "[REDACTED]");
+    let tuple = PublicTuple("token-canary".to_owned(), detail())
+        .to_redacted()
+        .json();
+    assert_eq!(tuple[0], "[REDACTED]");
 
     let generic = PublicGeneric {
         label: 7_u8,
         detail: detail(),
     }
-    .redact();
-    assert_eq!(generic.label, 7);
+    .to_redacted()
+    .json();
+    assert_eq!(generic["label"], 7);
 }

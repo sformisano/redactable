@@ -35,11 +35,11 @@ fn cross_crate_ip_map_alias_fails_with_the_targeted_workaround() {
     assert!(!output.status.success(), "unsafe IP map alias compiled");
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert!(
-        stderr.contains("is not a supported map key for this IP-address policy"),
+        stderr.contains("cannot be applied directly"),
         "missing targeted map-key diagnostic:\n{stderr}"
     );
     assert!(
-        stderr.contains("SensitiveValue<T, IpAddress>"),
+        stderr.contains("put the policy on the element"),
         "missing targeted wrapper workaround:\n{stderr}"
     );
     owner.close().expect("remove target after child exits");

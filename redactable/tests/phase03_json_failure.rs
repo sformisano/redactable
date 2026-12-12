@@ -2,7 +2,7 @@
 
 #![cfg(feature = "slog")]
 
-use redactable::{Secret, Sensitive, ToRedacted, slog::SlogRedactedExt};
+use redactable::{Redactable, Secret, Sensitive, slog::SlogRedactedExt};
 use serde::{Serialize, Serializer, ser::Error};
 use serde_json::Value as JsonValue;
 
@@ -15,13 +15,16 @@ use support::slog_capture::{CapturedValue, CapturingSerializer, serialize_to_cap
 const CANARY: &str = "phase03-serializer-canary-7fb1";
 const ERROR_MARKER: &str = "phase03-deliberate-serialize-error";
 
-#[derive(Clone, Sensitive)]
+#[derive(Sensitive)]
 struct FailingEvent {
     #[sensitive(Secret)]
     secret: String,
+    #[not_sensitive]
+    bad: Bad,
 }
 
-impl Serialize for FailingEvent {
+struct Bad;
+impl Serialize for Bad {
     fn serialize<S>(&self, _serializer: S) -> Result<S::Ok, S::Error>
     where
         S: Serializer,
@@ -42,6 +45,7 @@ fn assert_safe_json_string(value: &JsonValue) {
 fn serialization_errors_stay_json_and_omit_error_canary_across_slog_paths() {
     let event = FailingEvent {
         secret: CANARY.into(),
+        bad: Bad,
     };
 
     let json = event.to_redacted().json();

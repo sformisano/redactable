@@ -1,10 +1,3 @@
-//! The sink value produced at logging boundaries.
-//!
-//! This module provides the two items every logging integration is built on:
-//!
-//! - [`RedactedValue`]: the eager, opaque value a logging boundary receives
-//! - [`ToRedacted`]: the trait that produces one
-
 #[cfg(feature = "mask-map-keys")]
 mod map_keys;
 #[cfg(test)]
@@ -20,46 +13,15 @@ use std::{
 use serde::{Serialize, Serializer};
 use serde_json::Value as JsonValue;
 
-use super::{
-    display::RedactedFormatterRef,
-    traits::{Redactable, SensitiveWithPolicy},
-    wrappers::SensitiveValue,
-};
-use crate::{
-    __private::{DeclaredFormatting, DeclaredNotSensitive},
-    policy::RedactionPolicy,
-};
-
-/// Serializes an already-redacted value into a structured [`JsonValue`].
-///
-/// This is the terminal serialization step used by the redacted-JSON logging
-/// adapters. It performs **no redaction itself**: whatever `value` serializes
-/// to is exactly what ends up in the output, so callers must pass only values
-/// whose sensitive content has already been redacted (for example the result
-/// of `.redact()`).
-///
-/// The conversion is fail-closed: if serialization fails (for example a map
-/// with unsupported compound keys such as tuples or structs, or a custom
-/// [`Serialize`] implementation that errors), the function returns the
-/// [`REDACTED_PLACEHOLDER`] string instead of propagating the error or
-/// emitting partially serialized data.
-///
-/// `value` is passed to `serde_json::to_value`. Pass a serializable reference
-/// when the original value must remain available.
-///
-/// [`REDACTED_PLACEHOLDER`]: crate::policy::REDACTED_PLACEHOLDER
-pub fn serialize_redacted_json<T: Serialize>(value: T) -> JsonValue {
-    serde_json::to_value(value)
-        .unwrap_or_else(|_| JsonValue::String(crate::policy::REDACTED_PLACEHOLDER.into()))
-}
-
-// =============================================================================
-// RedactedValue - the sink value produced at logging boundaries
-// =============================================================================
+mod containers;
+pub mod projection;
+use crate::{REDACTED_PLACEHOLDER, RedactionPolicy, SensitiveValue};
+use projection::{Child, Mode};
+use std::fmt;
 
 /// The value a logging boundary receives.
 ///
-/// Obtain it from [`ToRedacted::to_redacted`]. The producer chooses whether a
+/// Obtain it from [`Redactable::to_redacted`]. The producer chooses whether a
 /// value carries redacted text, redacted JSON, or both. Both [`Self::text`] and
 /// [`Self::json`] always answer, adapting the stored representation when the
 /// requested one was not built.
@@ -68,7 +30,7 @@ pub fn serialize_redacted_json<T: Serialize>(value: T) -> JsonValue {
 /// without cloning its stored JSON. Text-only values serialize as
 /// `{"message": text}`.
 ///
-/// Redaction finishes when the value is constructed; the accessors only convert
+/// Redaction finishes when the value is constructed. The accessors convert
 /// the stored result. Nothing here is deferred, so holding a `RedactedValue`
 /// never keeps the original value reachable and never runs a policy a second
 /// time.
@@ -104,8 +66,7 @@ impl RedactedValue {
     }
 
     /// Moves freshly produced text or renders a snapshot into an owned string.
-    #[cfg(feature = "tracing")]
-    pub(crate) fn text_from<T: ToRedacted + ?Sized>(producer: &T) -> String {
+    pub(crate) fn text_from<T: Redactable + ?Sized>(producer: &T) -> String {
         match producer.to_redacted_cow() {
             Cow::Borrowed(value) => value.text(),
             Cow::Owned(mut value) => value.text.take().unwrap_or_else(|| value.text()),
@@ -129,13 +90,17 @@ impl RedactedValue {
     }
 
     /// Returns owned JSON, moving a fresh result or copying the selected JSON of a borrowed value.
-    pub(crate) fn json_from<T: ToRedacted + ?Sized>(producer: &T) -> JsonValue {
+    pub(crate) fn json_from<T: Redactable + ?Sized>(producer: &T) -> JsonValue {
         match producer.to_redacted_cow() {
             Cow::Borrowed(value) => value.json(),
-            Cow::Owned(value) => value.json.unwrap_or_else(|| {
-                JsonValue::from_iter([(Self::MESSAGE_KEY, value.text.unwrap_or_default())])
-            }),
+            Cow::Owned(value) => value.into_json(),
         }
+    }
+
+    fn into_json(self) -> JsonValue {
+        self.json.unwrap_or_else(|| {
+            JsonValue::from_iter([(Self::MESSAGE_KEY, self.text.unwrap_or_default())])
+        })
     }
 
     pub(crate) fn from_text(text: String) -> Self {
@@ -188,70 +153,72 @@ impl Debug for RedactedValue {
     }
 }
 
-// =============================================================================
-// ToRedacted - the producer trait
-// =============================================================================
+/// Selects the JSON and text a value can reveal in diagnostics.
+///
+/// Implement [`Self::to_redacted`] through a derived view. Audit every
+/// disclosure in a handwritten implementation. Both direct methods work
+/// on `&dyn Redactable`.
+///
+/// Containers delegate to each producer. Collections are unbounded unless
+/// you explicitly select [`RedactedList`](crate::RedactedList). `None` and `()`
+/// both produce null. `Some` has no extra tag.
+#[diagnostic::on_unimplemented(
+    message = "`{Self}` has no diagnostic representation",
+    note = "derive Sensitive, select a policy such as #[sensitive(Secret)], or explicitly approve a public field with #[not_sensitive]"
+)]
+pub trait Redactable {
+    /// Return the selected JSON value. Structured children remain objects and
+    /// arrays. A text-only producer contributes `{"message": text}`.
+    #[must_use]
+    fn redact_as_json(&self) -> JsonValue {
+        RedactedValue::json_from(self)
+    }
 
-/// Produces the declared diagnostic view for this type.
-///
-/// This trait is intentionally narrower than `RedactableWithFormatter`.
-/// Passthrough scalar formatting is useful inside redacted templates, but it
-/// does not certify a raw value as safe at a logging boundary: raw leaves such
-/// as `String` never implement `ToRedacted`.
-///
-/// Most implementations are generated. `Sensitive` and `SensitiveDual` require
-/// `Clone + Serialize` and produce redacted JSON (`SensitiveDual` also carries
-/// its template text); `SensitiveDisplay` produces redacted text;
-/// `NotSensitive` requires `Serialize` and produces the raw JSON its author
-/// declared public.
-/// With `mask-map-keys`, sensitive JSON producers replace every map key with a
-/// positional placeholder. Names emitted through Serde's struct methods stay
-/// visible; flattened fields and tags emitted as map keys are masked too.
-/// Template text and public producers keep their existing output.
-///
-/// Handwritten implementations are supported and are the route for an exotic
-/// projection: build the value from a member of the Bypass family, which is
-/// where the author's declaration is recorded. These declarations and
-/// user-defined policies remain the author's responsibility; producing a value
-/// does not prove confidentiality or completeness.
-///
-/// `Option<T>` delegates `Some(value)` to its producer without converting its
-/// output. `None` and `()` produce JSON null. There is no variant tag:
-/// `Some(())`, `Some(None::<()>)`, and `None::<()>` have the same output.
-/// References, `Box`, [`Rc`], and [`Arc`] also delegate to the inner producer,
-/// including unsized producers. These implementations require only
-/// `ToRedacted`; structural [`Redactable`] implementations do not make a value
-/// a producer. Collections require an explicit choice such as
-/// [`RedactedList`](super::list::RedactedList), which enforces an item limit.
-pub trait ToRedacted {
-    /// Produces the declared diagnostic view for `self`.
+    /// Return the selected text, using compact JSON for structured records
+    /// without a text template. A formatting failure yields `[REDACTED]`.
+    #[must_use]
+    fn redact_as_string(&self) -> String {
+        self.__redactable_text()
+            .unwrap_or_else(|_| REDACTED_PLACEHOLDER.into())
+    }
+
+    /// Capture an owned diagnostic without retaining the business value.
     ///
-    /// Prefer a logging adapter that uses this producer over formatting the
-    /// raw value with `Display` or `Debug`.
+    /// Derived producers discard a failed serialization or formatting stage
+    /// and return the fixed marker for that channel.
     ///
-    /// The method borrows `self` and returns an owned value, leaving the
-    /// original in place. The structural implementations generated by
-    /// `Sensitive` and `SensitiveDual` clone `self` before redacting it and
-    /// inherit the panics of doing so: cloning a traversed
-    /// [`std::cell::RefCell`] panics while that cell is mutably borrowed. The
-    /// display and `NotSensitive` implementations format or serialize the
-    /// borrowed value instead.
+    /// # Panics
+    ///
+    /// Panics in user policies, producers, formatters or serializers propagate.
     #[must_use]
     fn to_redacted(&self) -> RedactedValue;
 
-    /// Returns the same diagnostic view as [`Self::to_redacted`], borrowing a
-    /// previously produced value when available.
-    ///
-    /// The default implementation calls the producer once and owns its result.
-    /// [`RedactedValue`] borrows itself. References and supported containers
-    /// forward the inner producer's choice.
+    /// Reuse a saved snapshot when available.
     #[must_use]
     fn to_redacted_cow(&self) -> Cow<'_, RedactedValue> {
         Cow::Owned(self.to_redacted())
     }
+
+    // Only the matching derive and runtime override these hooks. Erased and
+    // handwritten producers need no additional methods.
+    #[doc(hidden)]
+    fn __serialize_redacted<S: Serializer>(&self, s: S, mode: Mode) -> Result<S::Ok, S::Error>
+    where
+        Self: Sized,
+    {
+        match mode {
+            Mode::Debug => s.serialize_str(REDACTED_PLACEHOLDER),
+            Mode::Diagnostic => self.to_redacted_cow().serialize(s),
+        }
+    }
+
+    #[doc(hidden)]
+    fn __redactable_text(&self) -> Result<String, fmt::Error> {
+        Ok(RedactedValue::text_from(self))
+    }
 }
 
-impl ToRedacted for RedactedValue {
+impl Redactable for RedactedValue {
     fn to_redacted(&self) -> RedactedValue {
         self.clone()
     }
@@ -261,149 +228,111 @@ impl ToRedacted for RedactedValue {
     }
 }
 
-impl<T: ToRedacted> ToRedacted for Option<T> {
+impl<T: Redactable> Redactable for Option<T> {
+    fn redact_as_json(&self) -> JsonValue {
+        self.as_ref()
+            .map_or(JsonValue::Null, Redactable::redact_as_json)
+    }
+
+    fn __redactable_text(&self) -> Result<String, fmt::Error> {
+        self.as_ref()
+            .map_or_else(|| Ok("null".into()), Redactable::__redactable_text)
+    }
+
+    fn __serialize_redacted<S: Serializer>(&self, s: S, mode: Mode) -> Result<S::Ok, S::Error> {
+        self.as_ref().map(|v| Child(v, mode)).serialize(s)
+    }
     fn to_redacted(&self) -> RedactedValue {
         self.as_ref().map_or_else(
             || RedactedValue::from_json(JsonValue::Null),
-            ToRedacted::to_redacted,
+            Redactable::to_redacted,
         )
     }
 
     fn to_redacted_cow(&self) -> Cow<'_, RedactedValue> {
         self.as_ref().map_or_else(
             || Cow::Owned(self.to_redacted()),
-            ToRedacted::to_redacted_cow,
+            Redactable::to_redacted_cow,
         )
     }
 }
 
-impl ToRedacted for () {
+impl Redactable for () {
+    fn __serialize_redacted<S: Serializer>(&self, s: S, _: Mode) -> Result<S::Ok, S::Error> {
+        s.serialize_unit()
+    }
     fn to_redacted(&self) -> RedactedValue {
         RedactedValue::from_json(JsonValue::Null)
     }
 }
 
-impl<T: ToRedacted + ?Sized> ToRedacted for &T {
+// A phantom type parameter carries no value. Use the same null representation
+// as unit without requiring the referenced type to implement any trait.
+impl<T: ?Sized> Redactable for std::marker::PhantomData<T> {
     fn to_redacted(&self) -> RedactedValue {
-        T::to_redacted(self)
+        ().to_redacted()
     }
 
-    fn to_redacted_cow(&self) -> Cow<'_, RedactedValue> {
-        T::to_redacted_cow(self)
+    fn __serialize_redacted<S: Serializer>(&self, s: S, _: Mode) -> Result<S::Ok, S::Error> {
+        s.serialize_unit()
     }
 }
 
-impl<T: ToRedacted + ?Sized> ToRedacted for &mut T {
+macro_rules! forward {
+    ($pointer:ty) => {
+        impl<T: Redactable + ?Sized> Redactable for $pointer {
+            fn redact_as_json(&self) -> JsonValue {
+                T::redact_as_json(self)
+            }
+
+            fn __redactable_text(&self) -> Result<String, fmt::Error> {
+                T::__redactable_text(self)
+            }
+
+            fn to_redacted(&self) -> RedactedValue {
+                T::to_redacted(self)
+            }
+
+            fn to_redacted_cow(&self) -> Cow<'_, RedactedValue> {
+                T::to_redacted_cow(self)
+            }
+        }
+    };
+}
+
+forward!(&T);
+forward!(&mut T);
+forward!(Box<T>);
+forward!(Rc<T>);
+forward!(Arc<T>);
+
+impl<T, P: RedactionPolicy<T>> Redactable for SensitiveValue<T, P> {
     fn to_redacted(&self) -> RedactedValue {
-        T::to_redacted(self)
+        projection::selected::<P, T>(self.expose())
     }
-
-    fn to_redacted_cow(&self) -> Cow<'_, RedactedValue> {
-        T::to_redacted_cow(self)
-    }
-}
-
-impl<T: ToRedacted + ?Sized> ToRedacted for Box<T> {
-    fn to_redacted(&self) -> RedactedValue {
-        T::to_redacted(self)
-    }
-
-    fn to_redacted_cow(&self) -> Cow<'_, RedactedValue> {
-        T::to_redacted_cow(self)
+    fn __serialize_redacted<S: Serializer>(&self, s: S, mode: Mode) -> Result<S::Ok, S::Error> {
+        projection::Field::<P, T>::new(self.expose(), mode).serialize(s)
     }
 }
 
-impl<T: ToRedacted + ?Sized> ToRedacted for Rc<T> {
-    fn to_redacted(&self) -> RedactedValue {
-        T::to_redacted(self)
-    }
-
-    fn to_redacted_cow(&self) -> Cow<'_, RedactedValue> {
-        T::to_redacted_cow(self)
-    }
-}
-
-impl<T: ToRedacted + ?Sized> ToRedacted for Arc<T> {
-    fn to_redacted(&self) -> RedactedValue {
-        T::to_redacted(self)
-    }
-
-    fn to_redacted_cow(&self) -> Cow<'_, RedactedValue> {
-        T::to_redacted_cow(self)
-    }
-}
-
-impl<T, P> ToRedacted for SensitiveValue<T, P>
-where
-    T: SensitiveWithPolicy<P>,
-    P: RedactionPolicy,
-{
-    fn to_redacted(&self) -> RedactedValue {
-        RedactedValue::from_text(self.redacted())
-    }
-}
-
-// =============================================================================
-// Construction channel for derive-generated producers
-// =============================================================================
-//
-// These functions are reachable only through the doc-hidden `__private` module,
-// which is where derive-generated code addresses the runtime. Each one takes a
-// borrowed value of a type that carries the matching declaration and performs
-// the redaction or serialization itself, so none of them can be handed a raw
-// payload: there is no route from an arbitrary `String` or `JsonValue` to a
-// `RedactedValue` here. Deliberately raw content goes through the Bypass
-// family, which is where an author's declaration is recorded. Being reachable
-// does not authenticate the caller; the bounds are what close the channel.
-
-/// Clones, redacts and serializes, leaving the caller's value in place.
-fn redacted_json_of<T: Redactable + Clone + Serialize>(value: &T) -> JsonValue {
-    let redacted = Redactable::redact(Clone::clone(value));
-    #[cfg(feature = "mask-map-keys")]
-    let redacted = map_keys::MaskMapKeys(&redacted);
-    serialize_redacted_json(redacted)
-}
-
-/// Builds the JSON-only sink value a structural producer carries.
-///
-/// The value is cloned, redacted with its declared behavior, and serialized
-/// here. `Sensitive` generates the call.
-pub fn generated_redacted_json<T: Redactable + Clone + Serialize>(value: &T) -> RedactedValue {
-    RedactedValue::from_json(redacted_json_of(value))
-}
-
-/// Builds the text-only sink value a display producer carries.
-///
-/// The text is rendered through the type's own declared redacted formatting,
-/// the same route [`RedactableWithFormatter::redacted_display`] takes.
-/// `SensitiveDisplay` and `NotSensitiveDisplay` generate the call.
-///
-/// [`RedactableWithFormatter::redacted_display`]: super::display::RedactableWithFormatter::redacted_display
-pub fn generated_redacted_display<T: DeclaredFormatting + ?Sized>(value: &T) -> RedactedValue {
-    RedactedValue::from_text(RedactedFormatterRef::new(value).to_string())
-}
-
-/// Builds the dual sink value a `SensitiveDual` producer carries.
-///
-/// The text comes from the declared template and the JSON from the redacted
-/// clone, so both representations describe the same redacted value.
-pub fn generated_redacted_dual<T>(value: &T) -> RedactedValue
-where
-    T: Redactable + Clone + Serialize + DeclaredFormatting,
-{
-    RedactedValue::from_text_and_json(
-        RedactedFormatterRef::new(value).to_string(),
-        redacted_json_of(value),
-    )
-}
-
-/// Builds the raw-JSON sink value a `NotSensitive` producer carries.
-///
-/// Nothing is redacted: the author declared the whole type public, which is
-/// what [`DeclaredNotSensitive`] records. The type's own `Serialize` output is
-/// the value.
-pub fn generated_declared_json<T: DeclaredNotSensitive + Serialize + ?Sized>(
-    value: &T,
+pub fn declared_json<T: crate::__private::DeclaredNotSensitive + Serialize + ?Sized>(
+    v: &T,
 ) -> RedactedValue {
-    RedactedValue::from_json(serialize_redacted_json(value))
+    projection::public_snapshot(v)
+}
+
+pub fn format_text(args: fmt::Arguments<'_>) -> Result<String, fmt::Error> {
+    let mut buffer = String::new();
+    fmt::write(&mut buffer, args)?;
+    Ok(buffer)
+}
+
+pub fn template<T: Redactable + ?Sized>(v: &T) -> RedactedValue {
+    RedactedValue::from_text(v.redact_as_string())
+}
+
+pub fn dual<T: Redactable>(v: &T) -> RedactedValue {
+    let mut output = projection::snapshot(v);
+    output.text = template(v).text;
+    output
 }

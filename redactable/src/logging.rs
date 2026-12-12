@@ -14,7 +14,7 @@
 //! info!("credential checked for {}", token);
 //! ```
 //!
-//! Named fields and format arguments require [`crate::ToRedacted`]. A plain
+//! Named fields and format arguments require [`crate::Redactable`]. A plain
 //! field selects JSON. Both `key:%` and `key:?` select the declared text.
 //! Message arguments format that text, with standard Rust string formatting.
 //! Supply named arguments explicitly, as in `info!("checked {who}", who = user)`.
@@ -56,7 +56,7 @@ pub fn __text(value: &crate::RedactedValue) -> std::borrow::Cow<'_, str> {
 macro_rules! __redactable_field {
     (json $value:expr) => {
         ::core::convert::AsRef::<$crate::RedactedValue>::as_ref(
-            &$crate::ToRedacted::to_redacted_cow(&$value),
+            &$crate::Redactable::to_redacted_cow(&$value),
         )
     };
     (text $value:expr) => {

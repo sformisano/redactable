@@ -30,7 +30,7 @@ macro_rules! __redactable_message {
 
 #[cfg(test)]
 mod tests {
-    use crate::{BypassDisplayRedaction, Secret, SensitiveValue, ToRedacted};
+    use crate::{BypassDisplayRedaction, Redactable, Secret, SensitiveValue};
 
     #[test]
     fn formats_only_the_declared_text_with_display_and_debug() {

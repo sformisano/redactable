@@ -58,3 +58,20 @@ pub struct AliasedText<'a> {
     #[sensitive(Secret)]
     pub text: Text<'a>,
 }
+
+pub fn exercise() {
+    use redactable::Redactable;
+    let entry = || BTreeMap::from([("private-key".to_owned(), "private-value".to_owned())]);
+    let ordered = OrderedSetOfMaps {
+        records: BTreeSet::from([entry()]),
+    };
+    let hashed = HashedSetOfMaps {
+        records: HashSet::from([entry()]),
+    };
+    assert_eq!(ordered.to_redacted().text(), r#""[REDACTED]""#);
+    assert_eq!(ordered.to_redacted(), hashed.to_redacted());
+    assert_eq!(
+        AliasedText { text: "private" }.to_redacted().text(),
+        "[REDACTED]"
+    );
+}

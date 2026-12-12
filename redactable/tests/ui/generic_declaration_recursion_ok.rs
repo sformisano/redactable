@@ -32,19 +32,19 @@ type Alias<T> = Recursive<T>;
 #[derive(Sensitive)]
 struct Recursive<T: Redactable> {
     value: T,
-    #[redactable(recursive)]
+
     next: Option<Box<Alias<T>>>,
 }
 #[derive(Sensitive)]
 struct MutualA<T: Redactable> {
     value: T,
-    #[redactable(recursive)]
+
     next: Option<Box<MutualB<T>>>,
 }
 #[derive(Sensitive)]
 struct MutualB<T: Redactable> {
     value: T,
-    #[redactable(recursive)]
+
     next: Option<Box<MutualA<T>>>,
 }
 
@@ -52,11 +52,11 @@ fn main() {
     let qualified = qualified::Node {
         child: qualified::other::Node { value: SensitiveValue::<String, Secret>::from("canary".to_owned()) },
         next: None,
-    }.redact();
+    }.to_redacted();
     let ordinary = ordinary::Node {
         child: ordinary::other::Node { value: SensitiveValue::<String, Secret>::from("canary".to_owned()) },
         next: None,
-    }.redact();
+    }.to_redacted();
     assert!(!format!("{qualified:?}").contains("canary"));
     assert!(!format!("{ordinary:?}").contains("canary"));
 }

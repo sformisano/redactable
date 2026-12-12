@@ -1,5 +1,77 @@
 # Changelog
 
+## 0.19.0 - 2026-12-12
+
+Redaction now produces a diagnostic representation at the output boundary.
+`Sensitive` borrows its fields and delegates to their `Redactable`
+implementations. A checked value can report a withheld amount without ever
+constructing a zero amount. Its ordinary Serde output still carries the
+original data.
+
+### Migration from 0.18
+
+This is a breaking release. Upgrade the runtime and derive together. Pin
+both to 0.18 while you still need same-type transformations. The runtime
+requires `serde_json` 1.0.157 or later. Keep the original payload for
+storage, validation and replay.
+
+1. Change `ToRedacted` imports, bounds and implementations to `Redactable`.
+   The trait now describes diagnostic output. Keep `to_redacted()` for a
+   reusable snapshot. For a single destination, use `value.redact_as_json()`
+   for a traversable `serde_json::Value` or `value.redact_as_string()` for
+   owned text. Replace `.redact()` and `.redacted_display()` at observation
+   boundaries. If you need a modified business value, define a valid domain
+   operation. Never store a diagnostic snapshot as the wire payload.
+2. Keep `Sensitive` on the original type. Remove `#[redactable(recursive)]`,
+   shadow copies and field delegation code. An unannotated child needs
+   `Redactable`, including every retained version of an event field. Check
+   each historical type independently. Use a covering policy if no version
+   should be disclosed. Keep version selection and validation in your
+   application.
+3. Review every `Secret`. Numbers, characters and booleans now produce
+   `"[REDACTED]"`. A collection, map, optional, enum or result produces
+   that same single string, even when empty, absent or failed. A diagnostic
+   containing before and after balances can still reveal a withheld amount
+   by subtraction. Review fields together.
+4. To retain count or presence, put the policy on the element. For example,
+   change `#[sensitive(Email)] Option<String>` to an unannotated
+   `Option<SensitiveValue<String, Email>>` or `Option<EmailAddress>`.
+   Use `Vec<SensitiveValue<u64, Secret>>` for one marker per amount.
+   Sets keep a slot per original member. Producer collections are accepted
+   directly by logging macros. Use `RedactedList` for an explicit item limit.
+5. Declare public map keys with a reviewed `NotSensitive` newtype. Primitive
+   keys no longer qualify automatically. With `mask-map-keys`, raw maps
+   entering through `NotSensitive`, public fields and `BypassJsonRedaction`
+   also lose their keys. Pass snapshots directly. Rebuilding objects through
+   `json!` erases the distinction between typed labels and map keys.
+6. Audit output even where calls still compile. Change typed index mappings,
+   parsers and dashboards before publishing new records. `SensitiveValue` now
+   produces a scalar string in JSON and unquoted text. Text-only children
+   such as `NotSensitiveDisplay` contribute `{"message":text}`. A child
+   producer controls its own output. A single-field tuple or supported
+   transparent struct forwards its field. Review string quoting in templates.
+7. Check [wire attributes](docs/reference.md#wire-attributes). Sensitive
+   structured derives no longer invoke the owner's serializer. Move
+   unsupported Serde output options to a separate wire type or implement
+   `Redactable` through a borrowed view. Keep domain constructors private.
+8. Check `Debug` expectations. Plain `Sensitive` suppresses partial policies
+   and raw child formatters. Explicitly public fields use the approved
+   serializer, which may reveal more than an old custom formatter.
+   Direct native slog fields keep the placeholder for structured sensitive
+   derives. Use checked adapters for actual records.
+
+| Removed interface | Replacement |
+| --- | --- |
+| `Redactable::redact`, `RedactableWithMapper`, `RedactableMapper`, `redact` | `Redactable::redact_as_json` or `Redactable::redact_as_string` |
+| `PolicyApplicable`, `PolicyApplicableRef`, `PolicyFormat`, `ScalarRedaction`, policy kinds and `apply_policy*` | Implement `RedactionPolicy<T>` on a local policy and return `Cow<str>`, or use a producer for other shapes |
+| `SensitiveWithPolicy` and formatting projection helpers | `SensitiveValue<T, P>` or a domain newtype |
+| `RedactableWithFormatter`, `DeclaredFormatting` and formatter wrappers | `Redactable::redact_as_string` or selected snapshot text |
+| `BypassRedaction` and its marker | Approve only the required output through a specific bypass |
+| Same-type tracing Debug and Valuable adapters | Checked tracing fields or `tracing_redacted()` for text |
+
+See [disclosure choices](README.md#choose-what-diagnostics-retain) and
+[producer composition](docs/reference.md#producer-composition) for examples.
+
 ## 0.18.0 - 2026-12-04
 
 `#[sensitive(Secret)]` now masks supported scalar leaves inside options,

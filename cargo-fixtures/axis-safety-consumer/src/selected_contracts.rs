@@ -1,6 +1,5 @@
 use redactable::{
-    BypassJsonRedaction, BypassDisplayRedaction, RedactedValue, Sensitive, SensitiveDisplay,
-    ToRedacted,
+    BypassDisplayRedaction, BypassJsonRedaction, RedactedValue, SensitiveDisplay, Redactable,
 };
 use serde::{Serialize, Serializer, ser::Error};
 
@@ -17,7 +16,7 @@ impl OwnerLookup {
     }
 }
 
-impl ToRedacted for OwnerLookup {
+impl Redactable for OwnerLookup {
     fn to_redacted(&self) -> RedactedValue {
         let selected = self.0.as_ref().map(|_| "[REDACTED:owner]");
         BypassJsonRedaction(&selected).to_redacted()
@@ -29,19 +28,17 @@ impl ToRedacted for OwnerLookup {
 #[derive(Serialize)]
 pub struct RecordedDecision(pub Option<String>);
 
-impl ToRedacted for RecordedDecision {
+impl Redactable for RecordedDecision {
     fn to_redacted(&self) -> RedactedValue {
-        BypassDisplayRedaction("[REDACTED:recorded-decision]".to_owned())
-            .to_redacted()
+        BypassDisplayRedaction("[REDACTED:recorded-decision]".to_owned()).to_redacted()
     }
 }
 
 pub struct AccountDetailsValidation(pub String);
 
-impl ToRedacted for AccountDetailsValidation {
+impl Redactable for AccountDetailsValidation {
     fn to_redacted(&self) -> RedactedValue {
-        BypassDisplayRedaction("[REDACTED:account-details-validation]".to_owned())
-            .to_redacted()
+        BypassDisplayRedaction("[REDACTED:account-details-validation]".to_owned()).to_redacted()
     }
 }
 
@@ -54,10 +51,9 @@ pub struct AccountView {
 
 pub struct AccountOwnership(pub Option<AccountView>);
 
-impl ToRedacted for AccountOwnership {
+impl Redactable for AccountOwnership {
     fn to_redacted(&self) -> RedactedValue {
-        BypassDisplayRedaction("[REDACTED:account-ownership]".to_owned())
-            .to_redacted()
+        BypassDisplayRedaction("[REDACTED:account-ownership]".to_owned()).to_redacted()
     }
 }
 
@@ -71,7 +67,7 @@ pub struct CapabilitySummary {
     pub allowed: bool,
 }
 
-#[derive(Clone, Sensitive)]
+#[derive(Clone, redactable::NotSensitive)]
 pub struct SerializationFailure;
 
 impl Serialize for SerializationFailure {

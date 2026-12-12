@@ -2,10 +2,7 @@ use std::fmt::{Debug, Display, Formatter, Result as FmtResult};
 
 use crate::log_redacted;
 use crate::slog_capture::{CapturedValue, CapturingSerializer, serialize_to_capture};
-use redactable::{
-    Redactable, RedactableMapper, RedactableWithFormatter, RedactableWithMapper, Secret, Sensitive,
-    SensitiveDisplay,
-};
+use redactable::{Redactable, Secret, Sensitive, SensitiveDisplay};
 use serde::Serialize;
 
 #[test]
@@ -13,12 +10,6 @@ fn emits_redacted_string() {
     #[derive(Debug)]
     struct NonSerializable {
         _detail: String,
-    }
-
-    impl RedactableWithMapper for NonSerializable {
-        fn redact_with<M: RedactableMapper>(self, _mapper: &M) -> Self {
-            self
-        }
     }
 
     #[derive(SensitiveDisplay)]
@@ -98,7 +89,7 @@ fn handles_nested_errors() {
 
     impl Display for InnerError {
         fn fmt(&self, f: &mut Formatter<'_>) -> FmtResult {
-            self.fmt_redacted(f)
+            Display::fmt(&self.redact_as_string(), f)
         }
     }
 
@@ -208,12 +199,6 @@ fn handles_debug_specifiers() {
         }
     }
 
-    impl RedactableWithMapper for ModeValue {
-        fn redact_with<M: RedactableMapper>(self, _mapper: &M) -> Self {
-            self
-        }
-    }
-
     #[derive(SensitiveDisplay)]
     enum LoginError {
         #[error("user {user} mode {mode} ctx {context:?} secret {password}")]
@@ -313,10 +298,9 @@ fn user_phantom_data_traverses_and_structured_slog_omits_canary() {
             },
         },
     };
-    let redacted = envelope.clone().redact();
-    assert_eq!(redacted.marker.value.value, "[REDACTED]");
-    assert!(!redacted.marker.value.value.contains(CANARY));
-
+    let redacted = envelope.to_redacted().json();
+    assert_eq!(redacted["marker"]["value"]["value"], "[REDACTED]");
+    assert!(!redacted.to_string().contains(CANARY));
     let mut serializer = CapturingSerializer::new();
     serialize_to_capture(&envelope, "envelope", &mut serializer);
     let captured = format!("{:?}", serializer.get("envelope"));

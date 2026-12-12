@@ -5,7 +5,7 @@ use serde::Serialize;
 use std::collections::HashMap;
 
 #[test]
-fn redacts_vec_elements() {
+fn conceals_entire_vec() {
     #[derive(Clone, Sensitive, Serialize)]
     struct ApiKeys {
         #[sensitive(Secret)]
@@ -25,10 +25,7 @@ fn redacts_vec_elements() {
     serialize_to_capture(&redacted, "list", &mut serializer);
 
     if let Some(CapturedValue::Serde(json)) = serializer.get("list") {
-        let keys = json["keys"].as_array().unwrap();
-        assert_eq!(keys.len(), 2);
-        assert_eq!(keys[0].as_str().unwrap(), "[REDACTED]");
-        assert_eq!(keys[1].as_str().unwrap(), "[REDACTED]");
+        assert_eq!(json["keys"], "[REDACTED]");
         assert_eq!(json["public_client_id"], "pk_live_jkl345mno678");
     } else {
         panic!("Expected Serde value for 'list' key");
@@ -71,7 +68,7 @@ fn redacts_option_values() {
     serialize_to_capture(&redacted, "data", &mut serializer);
 
     if let Some(CapturedValue::Serde(json)) = serializer.get("data") {
-        assert!(json["secret"].is_null());
+        assert_eq!(json["secret"], "[REDACTED]");
         assert_eq!(json["public"], "visible");
     } else {
         panic!("Expected Serde value");
@@ -79,7 +76,7 @@ fn redacts_option_values() {
 }
 
 #[test]
-fn redacts_hashmap_values() {
+fn conceals_entire_map() {
     #[derive(Clone, Sensitive, Serialize)]
     struct Config {
         #[sensitive(Secret)]
@@ -97,10 +94,7 @@ fn redacts_hashmap_values() {
     serialize_to_capture(&redacted, "config", &mut serializer);
 
     if let Some(CapturedValue::Serde(json)) = serializer.get("config") {
-        let secrets = json["secrets"].as_object().unwrap();
-        for (_key, value) in secrets {
-            assert_eq!(value, "[REDACTED]");
-        }
+        assert_eq!(json["secrets"], "[REDACTED]");
     } else {
         panic!("Expected Serde value");
     }

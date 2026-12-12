@@ -5,8 +5,7 @@
 use std::{fmt, marker::PhantomData};
 
 use redactable::{
-    NotSensitive, NotSensitiveDisplay, Redactable, RedactableWithFormatter, Sensitive,
-    SensitiveDisplay, SensitiveDual,
+    NotSensitive, NotSensitiveDisplay, Redactable, Sensitive, SensitiveDisplay, SensitiveDual,
 };
 use serde::Serialize;
 
@@ -123,75 +122,72 @@ fn generated_names_do_not_change_redaction_or_safe_display() {
     let alias_redacted = PolicyAliasCollision {
         value: CANARY.into(),
     }
-    .redact();
-    assert_eq!(alias_redacted.value, "[REDACTED]");
+    .to_redacted()
+    .json();
+    assert_eq!(alias_redacted["value"], "[REDACTED]");
 
     let field_redacted = CallerFieldCollision {
         key: 3,
         serializer: 4,
         value: CANARY.into(),
     }
-    .redact();
-    assert_eq!(field_redacted.key, 3);
-    assert_eq!(field_redacted.serializer, 4);
-    assert_eq!(field_redacted.value, "[REDACTED]");
+    .to_redacted()
+    .json();
+    assert_eq!(field_redacted["key"], 3);
+    assert_eq!(field_redacted["serializer"], 4);
+    assert_eq!(field_redacted["value"], "[REDACTED]");
 
     let redacted = SensitiveCollision::<u8> {
         value: CANARY.into(),
         marker: PhantomData,
     }
-    .redact();
-    assert_eq!(redacted.value, "[REDACTED]");
+    .to_redacted()
+    .json();
+    assert_eq!(redacted["value"], "[REDACTED]");
     assert!(!format!("{redacted:?}").contains(CANARY));
 
-    let _ = NotSensitiveCollision::<u8>(PhantomData).redact();
-    assert_eq!(
-        DisplayCollision::<5>.redacted_display().to_string(),
-        "safe-5"
-    );
-    let display = SensitiveDisplayCollision { value: CANARY }
-        .redacted_display()
-        .to_string();
+    let _ = NotSensitiveCollision::<u8>(PhantomData)
+        .to_redacted()
+        .json();
+    assert_eq!(DisplayCollision::<5>.redact_as_string(), "safe-5");
+    let display = SensitiveDisplayCollision { value: CANARY }.redact_as_string();
     assert_eq!(display, "[REDACTED]");
     assert!(!display.contains(CANARY));
     let raw_display = RawNamedDisplayCollision {
         r#type: CANARY.into(),
     }
-    .redacted_display()
-    .to_string();
+    .redact_as_string();
     assert_eq!(raw_display, "[REDACTED]");
     assert!(!raw_display.contains(CANARY));
     let temporary_collision = NamedDisplayTemporaryCollision {
         value: CANARY.into(),
         __redacted_value: "safe".into(),
     }
-    .redacted_display()
-    .to_string();
+    .redact_as_string();
     assert_eq!(temporary_collision, "[REDACTED]");
     assert!(!temporary_collision.contains(CANARY));
 
     let dual = DualCollision {
         value: CANARY.into(),
     };
-    let dual_output = dual.redacted_display().to_string();
+    let dual_output = dual.redact_as_string();
     assert_eq!(dual_output, "[REDACTED]");
     assert!(!dual_output.contains(CANARY));
 
-    assert_eq!(TupleCollision(CANARY.into()).redact().0, "[REDACTED]");
-    let _ = UnitCollision.redact();
+    assert_eq!(
+        TupleCollision(CANARY.into()).to_redacted().json(),
+        "[REDACTED]"
+    );
+    let _ = UnitCollision.to_redacted().json();
     let named = EnumCollision::__RedactableMapper {
         formatter_value: CANARY.into(),
     }
-    .redact();
-    assert!(matches!(
-        named,
-        EnumCollision::__RedactableMapper {
-            formatter_value: redacted_field,
-        } if redacted_field == "[REDACTED]"
-    ));
-    let tuple = EnumCollision::Tuple(CANARY.into()).redact();
-    assert!(matches!(tuple, EnumCollision::Tuple(value) if value == "[REDACTED]"));
-    let _ = EnumCollision::Unit.redact();
+    .to_redacted()
+    .json();
+    assert_eq!(named["__RedactableMapper"]["formatter_value"], "[REDACTED]");
+    let tuple = EnumCollision::Tuple(CANARY.into()).to_redacted().json();
+    assert_eq!(tuple["Tuple"], "[REDACTED]");
+    let _ = EnumCollision::Unit.to_redacted().json();
 }
 
 #[cfg(feature = "slog")]
@@ -204,6 +200,6 @@ fn const_generic_key_does_not_capture_generated_slog_key() {
     let value = SlogCollision::<11> {
         value: CANARY.into(),
     };
-    let output = format!("{:?}", value.redact());
+    let output = format!("{:?}", value.to_redacted().json());
     assert!(!output.contains(CANARY));
 }

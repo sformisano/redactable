@@ -3,7 +3,7 @@ use std::{
     fmt::{Display, Formatter, Result as FmtResult},
 };
 
-use redactable::{NotSensitiveDisplay, ToRedacted};
+use redactable::{NotSensitiveDisplay, Redactable};
 
 type CellAlias<T> = RefCell<T>;
 
