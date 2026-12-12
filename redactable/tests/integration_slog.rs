@@ -269,7 +269,7 @@ fn real_slog_drain_keeps_canary_out_with_mutably_borrowed_secret() {
         secret: RefCell<String>,
     }
 
-    const CANARY: &str = "round3-slog-drain-canary";
+    const CANARY: &str = "slog-drain-canary";
     let (logger, captured) = capturing_logger();
     let owned = Event {
         secret: RefCell::new(CANARY.to_owned()),
@@ -439,11 +439,15 @@ fn display_adapter_emits_selected_text_and_json_through_real_drain() {
 mod marker_trait;
 #[path = "integration_slog/not_sensitive_json.rs"]
 mod not_sensitive_json;
+#[path = "integration_slog/public_serde.rs"]
+mod public_serde;
 #[path = "integration_slog/redacted_json.rs"]
 mod redacted_json;
 #[path = "integration_slog/sensitive_display.rs"]
 mod sensitive_display;
 #[path = "integration_slog/sensitive_value.rs"]
 mod sensitive_value;
+#[path = "integration_slog/serialization_failure.rs"]
+mod serialization_failure;
 #[path = "integration_slog/slog_redacted_json.rs"]
 mod slog_redacted_json;

@@ -443,3 +443,28 @@ fn checked_tracing_discards_failed_json_and_message_fragments() {
         RecordedValue::Str(s) | RecordedValue::Debug(s) if s == "failed [REDACTED]"));
     assert!(!format!("{fields:?}").contains("private-"));
 }
+
+#[test]
+fn not_sensitive_wrapper_is_tracing_certified_without_certifying_the_raw_type() {
+    use redactable::{BypassDebugRedaction, tracing::TracingRedacted};
+    use std::fmt;
+
+    fn record_certified<O, B>(owned: &O, borrowed: &B)
+    where
+        O: TracingRedacted + fmt::Debug,
+        B: TracingRedacted + fmt::Debug,
+    {
+        tracing::info!(owned = ?owned, borrowed = ?borrowed);
+    }
+
+    const RAW_VALUE: &str = "declared-safe-tracing-value-665d";
+    let value = RAW_VALUE.to_owned();
+    let owned = BypassDebugRedaction(value.clone());
+    let borrowed = BypassDebugRedaction(&value);
+
+    let fields = capture_fields(|| record_certified(&owned, &borrowed));
+    let expected = format!("{RAW_VALUE:?}");
+    for name in ["owned", "borrowed"] {
+        assert_eq!(debug_text(field_named(&fields, name), name), expected);
+    }
+}

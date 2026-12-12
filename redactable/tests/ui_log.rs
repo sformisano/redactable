@@ -11,9 +11,7 @@ fn checked_log_rejects_undeclared_fields_and_message_data() {
         cfg!(feature = "tracing"),
     ];
     if backends.into_iter().filter(|enabled| *enabled).count() == 1 {
-        tests.compile_fail("tests/ui/log_unchecked_fields_rejected.rs");
+        tests.compile_fail("tests/ui/logging/single_backend/*.rs");
     }
-    tests.compile_fail("tests/ui/log_unchecked_messages_rejected.rs");
-    tests.compile_fail("tests/ui/log_unchecked_field_syntax_rejected.rs");
-    tests.compile_fail("tests/ui/log_duplicate_fields_rejected.rs");
+    tests.compile_fail("tests/ui/logging/all_backends/*.rs");
 }

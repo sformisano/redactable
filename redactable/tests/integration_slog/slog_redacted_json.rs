@@ -27,7 +27,7 @@ impl Redactable for NoDebugEvent {
 }
 #[test]
 fn slog_redacted_json_does_not_require_debug() {
-    const CANARY: &str = "phase02b-no-debug-canary-7391";
+    const CANARY: &str = "no-debug-canary-7391";
     fn assert_extension<T: SlogRedactedExt>() {}
     assert_extension::<NoDebugEvent>();
 

@@ -1,0 +1,11 @@
+error[E0277]: `T` has no diagnostic representation
+ --> tests/ui/generics/fail/generic_declaration_display_missing.rs:4:29
+  |
+4 | struct Envelope<T> {  value:T }
+  |                             ^ the trait `Redactable` is not implemented for `T`
+  |
+  = note: derive Sensitive, select a policy such as #[sensitive(Secret)], or explicitly approve a public field with #[not_sensitive]
+help: consider restricting type parameter `T` with trait `Redactable`
+  |
+4 | struct Envelope<T: redactable::Redactable> {  value:T }
+  |                  ++++++++++++++++++++++++

@@ -5,7 +5,7 @@ metadata:
   skillcatalog/display_name: "Redactable Logging Boundaries"
   skillcatalog/author: "Salvatore Formisano"
   skillcatalog/created_at: "2026-04-29T15:18:46Z"
-  skillcatalog/updated_at: "2026-12-12T20:41:19Z"
+  skillcatalog/updated_at: "2026-12-12T22:26:43Z"
 ---
 # Redactable Logging Boundaries
 
@@ -20,10 +20,14 @@ Use structured output for filtering and correlation. Pass a declared
 producer to a checked field. When composing a JSON document directly,
 insert `redact_as_json()` so nested objects and arrays stay traversable.
 Use `redact_as_string()` for messages. Confirm the logger preserves the
-shape you need. Stable tracing carries compact JSON text.
-A native slog placeholder can hide every useful field. An explicitly
-selected template may omit detail deliberately. Check both channels of a
-dual producer. Avoid raw child formatters.
+shape you need. A stable tracing subscriber receives a structured field
+as compact JSON text. A JSON formatter can escape that string again.
+If you need to query nested fields, verify the subscriber's support for
+structured values and inspect a recorded event.
+
+A native slog field can hide every useful field behind a placeholder.
+Test the checked macro or the structured adapter with a real drain.
+Check both outputs of a dual producer. Avoid raw child formatters.
 
 Keep application values in storage and project at observation time.
 Save a snapshot when several consumers need the same selection. An
@@ -41,6 +45,7 @@ numeric field to a string. Keep policies deterministic and inexpensive.
 
 ## Mechanics
 
+- [Reading a recorded event](https://github.com/sformisano/redactable/blob/main/README.md#slog)
 - [Logging backends](https://github.com/sformisano/redactable/blob/main/docs/reference.md#logging-backends)
 - [Adapter contracts](https://github.com/sformisano/redactable/blob/main/docs/reference.md#output-and-adapter-contracts)
 - [Testing outputs](https://github.com/sformisano/redactable/blob/main/docs/reference.md#testing-redacted-output)

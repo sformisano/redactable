@@ -1,13 +1,23 @@
 # Redactable reference
 
-Start with the [guide](../README.md) for a checked value, a nested event and
-a custom policy.
+The [guide](../README.md) walks through a delivery, a receipt and the logs
+they produce. Use this reference to check what a declaration requires and
+what each destination receives.
+
+| Question | See |
+| --- | --- |
+| Which trait bounds does my type need? | [Derives](#what-each-derive-generates) and [generic declarations](#generic-declarations) |
+| What does a nested value look like? | [Producer composition](#producer-composition) and [wrapper contracts](#wrapper-contracts) |
+| What does a policy reveal? | [Supported types](#supported-types), [custom policy formatting](#custom-policy-formatting) and [map keys](#map-key-output) |
+| Can I use a different format for storage? | [Wire attributes](#wire-attributes) and [borrowed views](#borrowed-views) |
+| What gets printed or logged? | [Text and Debug](#text-and-debug), [logging backends](#logging-backends) and [output and adapter contracts](#output-and-adapter-contracts) |
+| How do I enable and verify an integration? | [Features](#features) and [testing redacted output](#testing-redacted-output) |
 
 ## What each derive generates
 
-Pick one declaration per type. Stacking producers conflicts with Rust's
-single trait implementation rule. The three sensitive derives provide
-`Debug`. Supply your own wire serialization separately.
+Each derive implements `Redactable`. Choose one per type. Rust permits only
+one implementation of the trait for that type. The three sensitive derives
+also implement `Debug`. None of the five implements `Serialize` for you.
 
 | Derive | Diagnostic JSON | Text | Requirements |
 | --- | --- | --- | --- |
@@ -17,24 +27,32 @@ single trait implementation rule. The three sensitive derives provide
 | `NotSensitive` | Approved Serde output | Compact JSON | `Self: Serialize` |
 | `NotSensitiveDisplay` | `{"message":text}` | Approved `Display` output | `Self: Display` |
 
-The public derives reject field policies and leave `Debug` to the author.
-`NotSensitive` also declares a public key. Whole-type approvals are useful for
-reviewed codes, labels and foreign errors whose chosen representation is safe.
-Audit them again when a field or formatter changes.
+`NotSensitive` and `NotSensitiveDisplay` reject field policies and leave
+`Debug` to you. `NotSensitive` also implements `PublicMapKey`. Review the
+whole output when you change a field, variant or formatter on either type.
 
-`Sensitive` and `SensitiveDual` never call the owner's `Serialize`, `Clone`,
-constructor or validation code. An unannotated field delegates to its exact
-type's `Redactable` implementation. `#[not_sensitive]` opts the entire field
-into its ordinary serializer, including nested data. It bypasses any policy on
-a child. `#[sensitive(P)]` authorizes one policy on the whole borrowed field.
+### Field requirements
 
-These are explicit trust decisions. No fallback consults raw `Display`,
-`Debug` or `Serialize` on an undeclared field.
+| Declaration | In a structured record | In a template |
+| --- | --- | --- |
+| `field: T` | `T: Redactable` supplies JSON | `T: Redactable` supplies text |
+| `#[sensitive(P)] field: T` | `P: RedactionPolicy<T>` supplies a JSON string | The same policy supplies text |
+| `#[not_sensitive] field: T` | `T: Serialize` supplies the entire value | `T: Display` for `{field}`, `T: Debug` for `{field:?}` |
+
+For `SensitiveDual`, use the record column for every field and the template
+column for each placeholder. A public field in both places needs both
+capabilities. Check both outputs, since the serializer and formatter can
+reveal different information.
+
+`Sensitive` and `SensitiveDual` borrow the fields directly. They never call
+the enclosing type's `Serialize`, `Clone`, constructor or validation code.
+Marking a field `#[not_sensitive]` bypasses any policy on the child.
+An undeclared raw field has no fallback to `Display`, `Debug` or `Serialize`.
 
 ## Producer composition
 
-Import `Redactable` to select the output you need. Both methods work on
-`&dyn Redactable` and take `&self`.
+A producer is any type that implements `Redactable`. Import that trait to
+call either method. Both take `&self` and work on `&dyn Redactable`.
 
 - `redact_as_json()` returns an owned `serde_json::Value`. A structured child
   contributes its object or array directly. Access nested records with
@@ -48,11 +66,19 @@ A handwritten implementation needs only `fn to_redacted(&self) -> RedactedValue`
 The default methods select from that snapshot. Keep any overrides consistent
 with the snapshot. Object key order can differ between renderings.
 
+### JSON shapes
+
+When you embed a child in a record, the parent uses the child's JSON.
+A `SensitiveDisplay` child contributes `{"message":text}`. A `SensitiveDual`
+child contributes its fields. A string containing serialized JSON stays a
+string, even if its contents could be parsed as an object.
+
 | Type | Diagnostic shape |
 | --- | --- |
 | Named struct | Object with Rust field names |
-| Single-field tuple struct, simple transparent struct | The field's JSON and selected text |
+| Single-field tuple struct, simple transparent struct | The field's JSON |
 | Multi-field or empty tuple struct | Array |
+| Empty named struct | Empty object |
 | Unit struct, `()`, `std::marker::PhantomData<T>` | JSON null |
 | Enum | Unit variant name or one externally tagged object |
 | `Option<T>` | `None` becomes null. `Some` forwards both channels |
@@ -62,16 +88,47 @@ with the snapshot. Object key order can differ between renderings.
 | `HashSet`, `BTreeSet` | One array entry per original member, even when outputs compare equal |
 | `HashMap`, `BTreeMap` | Objects with [approved keys](#map-key-output) and producer values |
 
-A visible container reveals structure, count, order where defined, optional
-presence and variant names. `Some(())`, `Some(None::<()>)` and `None::<()>`
+A single-field tuple struct or transparent struct delegates its text to
+the field as well. A policy supplies unquoted text. A public string uses
+compact JSON, including the surrounding quotes.
+
+```rust
+use redactable::{Redactable, Secret, Sensitive};
+
+#[derive(Sensitive)]
+struct Password(#[sensitive(Secret)] String);
+
+#[derive(Sensitive)]
+struct Label(#[not_sensitive] String);
+
+assert_eq!(Password("private".into()).redact_as_string(), "[REDACTED]");
+assert_eq!(Label("west".into()).redact_as_string(), r#""west""#);
+```
+
+### Collections and limits
+
+A visible container can reveal structure, count, order, optional presence
+and variant names. `Some(())`, `Some(None::<()>)` and `None::<()>`
 all produce null. Use an explicit enum if the distinction matters. Hash
 iteration order and JSON key order are unspecified. Compare parsed records.
 
-Producer collections can be logged directly. `RedactedList::new(slice, limit)`
-requires a `NonZeroUsize` and emits `{"items":[...],"omitted":count}`.
-It skips omitted producers, but still discloses their count. A limit on items
-does not limit output bytes, depth or work inside an item. Use an explicit
-bounded summary for cyclic graphs. Cells and locks have no implicit producer.
+Logging a collection directly includes every item. Use `RedactedList` to
+visit only the first few. The result still discloses the number omitted.
+
+```rust
+use std::num::NonZeroUsize;
+use redactable::{Redactable, RedactedList, Secret, SensitiveValue};
+
+let items = [10, 20, 30].map(SensitiveValue::<u32, Secret>::from);
+let sample = RedactedList::new(&items, NonZeroUsize::new(1).unwrap());
+assert_eq!(sample.redact_as_json(), serde_json::json!({
+    "items": ["[REDACTED]"],
+    "omitted": 2
+}));
+```
+
+An item limit leaves the number of bytes, depth and work per item unbounded.
+Use a bounded summary for cyclic graphs. Cells and locks have no implicit producer.
 Take an application-controlled snapshot or use whole-field `Secret`.
 
 ### Generic declarations
@@ -179,9 +236,9 @@ do not validate syntax. A domain, suffix or masked string length can itself
 identify a person. Choose `Secret` whenever that disclosure is unnecessary.
 
 For custom text use `TextRedactionPolicy::keep_first`, `keep_last`,
-`mask_first`, `mask_last`,
-`email_local`, `full_with` or the `KeepConfig`, `MaskConfig` and `EmailConfig`
-builders. A custom placeholder is part of the author's disclosure policy.
+`mask_first`, `mask_last`, `email_local` or `full_with`. You can also use
+the `KeepConfig`, `MaskConfig` and `EmailConfig` builders. Review any custom
+placeholder for information it might reveal.
 
 With `ip-address`, `IpAddress` also accepts `Ipv4Addr`, `Ipv6Addr`, `IpAddr`
 and `SocketAddr`. It retains the final IPv4 octet or final native IPv6 segment.
@@ -317,9 +374,16 @@ let attempts = 3_u32;
 info!(sink: &sink, count = attempts.bypass_json(); "retry scheduled");
 ```
 
-Use unique field names. `message` is reserved. Plain fields use JSON.
-`key:%` and `key:?` select diagnostic text. Message arguments use the selected
-text with standard string formatting. Name arguments explicitly.
+Use unique field names. `message` is reserved. Name message arguments
+explicitly instead of relying on implicit captures.
+
+| Argument to a checked macro | What the macro selects |
+| --- | --- |
+| `delivery` or `record = delivery` | Diagnostic JSON |
+| `record:% = delivery` or `record:? = delivery` | Diagnostic text |
+| `"sending {}", delivery` | Diagnostic text formatted as a string |
+
+The backend determines how a subscriber or drain receives that selection.
 
 | Destination | Structured field | Text |
 | --- | --- | --- |
@@ -356,10 +420,14 @@ snapshot to avoid repeating work across fields or sinks. A dual producer
 can evaluate a policy separately for text and JSON. Keep policies
 deterministic and free of side effects.
 
-A returned serialization or formatting error discards the failed stage.
-The fallback is `[REDACTED]`. It includes neither the partially written
-value nor the error description. A dual producer can retain its successful
-channel. Panics, independent logging, hostile serializers, error sources
+### What happens if output fails?
+
+If a serializer or formatter returns an error, Redactable discards the
+partial output and substitutes `[REDACTED]`. It also discards the error
+description, which can include private input. A failure while writing a
+record can therefore hide the entire record. A `SensitiveDual` value can
+still supply a successful message if its structured output fails, or vice
+versa. Panics, independent logging, hostile serializers, error sources
 and failures in the receiving backend remain outside the guarantee.
 
 ## Features
@@ -379,10 +447,14 @@ and failures in the receiving backend remain outside the guarantee.
 
 ## Testing redacted output
 
-Check exact expected values on the original wire, selected text, selected
-JSON, Debug and actual backend records. Test alternate variants and empty
-inputs. Use distinct private canaries. Assert both the absence of private data
-and the presence of useful public context. Compare parsed JSON objects.
+Use distinct sample values for private fields. Check the original Serde
+output, diagnostic JSON, text, `Debug` and the record your backend writes.
+Compare parsed JSON objects so key order doesn't affect the result.
+
+For instance, if a log must include an attempt count and hide a body,
+assert both facts. A test that only looks for the absence of the body
+would pass if the logger dropped the entire record. Try empty inputs and
+each variant as well.
 
 With `testing` and `redaction`, `testing::assert_json_shape` checks object
 keys, array lengths and scalar kinds against the original. Pass JSON Pointer

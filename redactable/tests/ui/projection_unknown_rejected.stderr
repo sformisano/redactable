@@ -1,5 +1,0 @@
-error: multiple #[sensitive] or #[not_sensitive] attributes on the same field
- --> tests/ui/projection_unknown_rejected.rs:4:5
-  |
-4 |     #[not_sensitive]
-  |     ^
