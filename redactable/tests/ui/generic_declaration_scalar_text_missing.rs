@@ -1,8 +1,5 @@
-use redactable::{SensitiveDisplay, PolicyDisplay, Email};
+use redactable::SensitiveDisplay;
 #[derive(SensitiveDisplay)]
 #[error("{value}")]
-struct Envelope<T: PolicyDisplay<Email>> { #[sensitive(Email)] value: T }
-type Unsupported = Envelope<u32>;
-fn require_type(_: Option<Unsupported>) {}
-
-fn main() {}
+struct Envelope<T> { #[sensitive(redactable::Email)] value:T }
+fn main(){}

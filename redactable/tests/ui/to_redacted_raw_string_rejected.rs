@@ -1,6 +1,6 @@
-use redactable::ToRedacted;
+use redactable::Redactable;
 
-fn assert_redacted_output<T: ToRedacted>(_: &T) {}
+fn assert_redacted_output<T: Redactable>(_: &T) {}
 
 fn main() {
     let raw = String::from("secret");

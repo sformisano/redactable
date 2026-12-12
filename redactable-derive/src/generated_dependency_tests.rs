@@ -75,7 +75,7 @@ fn assert_private_dependencies(tokens: TokenStream, requires_serde: bool) {
     );
 }
 
-pub(super) fn run_structural_generated_dependency_roots() {
+pub(super) fn run_generated_dependency_roots() {
     let not_sensitive: DeriveInput = syn::parse2(quote! {
         struct PublicEvent { value: String }
     })
@@ -95,10 +95,7 @@ pub(super) fn run_structural_generated_dependency_roots() {
         struct SecretEvent { #[sensitive(redactable::Secret)] value: String }
     })
     .unwrap();
-    // Borrowed sensitive slog output still fails closed without invoking the
-    // consumer's `Serialize`, but the generated producer requires it (D1), and
-    // it must resolve through `__private::serde`, never the consumer root.
-    assert_private_dependencies(expand(sensitive, Expansion::Sensitive).unwrap(), true);
+    assert_private_dependencies(expand(sensitive, Expansion::Sensitive).unwrap(), false);
 
     let sensitive_display: DeriveInput = syn::parse2(quote! {
         #[error("{value}")]

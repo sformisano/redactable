@@ -7,7 +7,7 @@ use std::{
     num::NonZeroU8,
 };
 
-use redactable::{BypassDebugRedaction, BypassDisplayRedaction, RedactedValue, ToRedacted};
+use redactable::{BypassDebugRedaction, BypassDisplayRedaction, Redactable, RedactedValue};
 
 #[derive(Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
 struct Distinct(u8);
@@ -26,7 +26,7 @@ impl Display for Distinct {
 
 fn assert_copy<T: Copy>() {}
 
-fn output<T: ToRedacted>(value: &T) -> RedactedValue {
+fn output<T: Redactable>(value: &T) -> RedactedValue {
     value.to_redacted()
 }
 
@@ -108,7 +108,7 @@ fn standard_library_values_work_in_owned_wrappers() {
 
 mod serde_contract {
     use redactable::{
-        BypassDebugRedaction, BypassDisplayRedaction, Secret, SensitiveValue, ToRedacted,
+        BypassDebugRedaction, BypassDisplayRedaction, Redactable, Secret, SensitiveValue,
     };
     use serde::{Deserialize, Serialize};
 

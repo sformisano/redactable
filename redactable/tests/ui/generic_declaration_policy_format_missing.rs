@@ -1,6 +1,5 @@
-use redactable::{SensitiveDisplay, Secret, __private::PolicyField};
+use redactable::SensitiveDisplay;
 #[derive(SensitiveDisplay)]
 #[error("{value}")]
-struct Envelope<T: PolicyField<Secret>> { #[sensitive(Secret)] value: T }
-
-fn main() {}
+struct Envelope<T> { #[sensitive(redactable::Email)] value:T }
+fn main(){}

@@ -1,5 +1,5 @@
-//! Variant-level `#[sensitive(...)]` must be a compile error: it used to be
-//! silently ignored, leaving the variant's fields unredacted.
+//! Variant attributes cannot express a field policy.
+//! The credential needs an explicit decision on the field.
 
 use redactable::Sensitive;
 

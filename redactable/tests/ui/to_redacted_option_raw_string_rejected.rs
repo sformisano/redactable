@@ -1,6 +1,6 @@
-use redactable::ToRedacted;
+use redactable::Redactable;
 
-fn assert_redacted_output<T: ToRedacted>(_: &T) {}
+fn assert_redacted_output<T: Redactable>(_: &T) {}
 
 fn main() {
     assert_redacted_output(&Some(String::from("secret")));

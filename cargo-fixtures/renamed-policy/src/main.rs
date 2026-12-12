@@ -1,7 +1,7 @@
 use std::net::Ipv4Addr;
 
 use alias_provider::ClientIp;
-use safe::{Redactable, Sensitive};
+use safe::{Sensitive, Redactable};
 
 type Amount = u64;
 
@@ -21,9 +21,9 @@ fn main() {
         address: "192.0.2.7".parse().unwrap(),
         v4: "192.0.2.8".parse().unwrap(),
     }
-    .redact();
-
-    assert_eq!(redacted.amount, 0);
-    assert_eq!(redacted.address, "0.0.0.7".parse::<ClientIp>().unwrap());
-    assert_eq!(redacted.v4, Ipv4Addr::new(0, 0, 0, 8));
+    .to_redacted()
+    .json();
+    assert_eq!(redacted["amount"], "[REDACTED]");
+    assert_eq!(redacted["address"], "0.0.0.7");
+    assert_eq!(redacted["v4"], "0.0.0.8");
 }

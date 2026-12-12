@@ -7,7 +7,6 @@
 use proc_macro_crate::{FoundCrate, crate_name};
 use proc_macro2::{Ident, Span, TokenStream};
 use quote::quote;
-use syn::Path;
 
 use crate::fresh_ident::FreshIdentAllocator;
 
@@ -34,12 +33,6 @@ pub(crate) fn dependency_crate_ident(name: &str) -> Ident {
     syn::parse_str::<Ident>(name)
         .or_else(|_| syn::parse_str::<Ident>(&format!("r#{name}")))
         .unwrap_or_else(|_| Ident::new("__redactable_invalid_dependency_alias", Span::call_site()))
-}
-
-pub(crate) fn crate_path(item: &str) -> TokenStream {
-    let root = crate_root();
-    let item_ident = syn::parse_str::<Path>(item).expect("redactable crate path should parse");
-    quote! { #root::#item_ident }
 }
 
 /// Isolates generated binders from unrelated caller-scope constants.

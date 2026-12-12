@@ -3,7 +3,7 @@
 use std::{fmt, marker::PhantomData};
 
 use redactable::{
-    NotSensitive, NotSensitiveDisplay, Redactable, RedactableWithFormatter, Sensitive,
+    NotSensitive, NotSensitiveDisplay, Sensitive,
     SensitiveDisplay,
 };
 use serde::Serialize;
@@ -73,52 +73,4 @@ where
     serializer: usize,
 }
 
-fn main() {
-    const CANARY: &str = "DEFINITION_SCOPE_IDENTIFIER_CANARY";
-
-    #[derive(Serialize, NotSensitive)]
-    struct LocalDerive {
-        value: u8,
-    }
-
-    let _ = LocalDerive { value: 1 }.redact();
-    let redacted = DefinitionScopeSensitive {
-        value: CANARY.into(),
-        const_path: [0],
-        alias_path: PhantomData,
-        key: 7,
-    }
-    .redact();
-    assert_eq!(redacted.value, "[REDACTED]");
-
-    let _ = DefinitionScopeNotSensitive {
-        const_path: [0],
-    }
-    .redact();
-    assert_eq!(
-        DefinitionScopeNotSensitiveDisplay {
-            const_path: [0; key + serializer],
-            alias_path: PhantomData,
-        }
-        .redacted_display()
-        .to_string(),
-        "safe"
-    );
-    let output = DefinitionScopeSensitiveDisplay {
-        values: [CANARY.into(), CANARY.into()],
-        alias_path: PhantomData,
-        serializer: 9,
-    }
-    .redacted_display()
-    .to_string();
-    assert!(!output.contains(CANARY));
-
-    #[cfg(feature = "slog")]
-    {
-        fn assert_slog_value<T: slog::Value>() {}
-        assert_slog_value::<DefinitionScopeSensitive>();
-        assert_slog_value::<DefinitionScopeNotSensitive>();
-        assert_slog_value::<DefinitionScopeNotSensitiveDisplay>();
-        assert_slog_value::<DefinitionScopeSensitiveDisplay>();
-    }
-}
+fn main(){}

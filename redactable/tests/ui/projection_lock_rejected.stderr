@@ -1,0 +1,44 @@
+error[E0277]: `std::sync::Mutex<Inner>` has no diagnostic representation
+ --> tests/ui/projection_lock_rejected.rs:4:12
+  |
+4 | struct Bad(std::sync::Mutex<Inner>);
+  |            ^^^^^^^^^^^^^^^^^^^^^^^ the trait `Redactable` is not implemented for `std::sync::Mutex<Inner>`
+  |
+  = note: derive Sensitive, select a policy such as #[sensitive(Secret)], or explicitly approve a public field with #[not_sensitive]
+  = help: the following other types implement trait `Redactable`:
+            &T
+            &[T]
+            &mut T
+            &mut [T]
+            ()
+            (A, B)
+            (A, B, C)
+            (A, B, C, D)
+          and $N others
+
+error[E0277]: `std::sync::Mutex<Inner>` has no diagnostic representation
+ --> tests/ui/projection_lock_rejected.rs:4:12
+  |
+4 | struct Bad(std::sync::Mutex<Inner>);
+  |            ^^^ the trait `Redactable` is not implemented for `std::sync::Mutex<Inner>`
+  |
+  = note: derive Sensitive, select a policy such as #[sensitive(Secret)], or explicitly approve a public field with #[not_sensitive]
+  = help: the following other types implement trait `Redactable`:
+            &T
+            &[T]
+            &mut T
+            &mut [T]
+            ()
+            (A, B)
+            (A, B, C)
+            (A, B, C, D)
+          and $N others
+  = note: required for `redactable::__private::projection::Child<'_, std::sync::Mutex<Inner>>` to implement `serde_core::ser::Serialize`
+note: required by a bound in `serde_core::ser::Serializer::serialize_newtype_struct`
+ --> $CARGO/serde_core-$VERSION/src/ser/mod.rs
+  |
+  |     fn serialize_newtype_struct<T>(
+  |        ------------------------ required by a bound in this associated function
+...
+  |         T: ?Sized + Serialize;
+  |                     ^^^^^^^^^ required by this bound in `Serializer::serialize_newtype_struct`

@@ -4,7 +4,7 @@ use std::num::NonZeroUsize;
 
 use serde_json::Value;
 
-use super::output::{RedactedValue, ToRedacted};
+use super::output::{Redactable, RedactedValue};
 
 /// Logs at most an explicit number of slice items as JSON.
 ///
@@ -18,12 +18,12 @@ use super::output::{RedactedValue, ToRedacted};
 ///
 /// ```
 /// use std::num::NonZeroUsize;
-/// use redactable::{BypassDisplayRedaction, RedactedList, ToRedacted};
+/// use redactable::{BypassDisplayRedaction, RedactedList, Redactable};
 /// use serde_json::json;
 ///
 /// let items = [BypassDisplayRedaction("public"), BypassDisplayRedaction("other")];
-/// let value = RedactedList::new(&items, NonZeroUsize::new(1).unwrap()).to_redacted();
-/// assert_eq!(value.json(), json!({
+/// let value = RedactedList::new(&items, NonZeroUsize::new(1).unwrap()).redact_as_json();
+/// assert_eq!(value, json!({
 ///     "items": [{"message": "public"}], "omitted": 1
 /// }));
 /// ```
@@ -41,7 +41,7 @@ impl<T> Clone for RedactedList<'_, T> {
     }
 }
 
-impl<'a, T: ToRedacted> RedactedList<'a, T> {
+impl<'a, T: Redactable> RedactedList<'a, T> {
     /// Borrows the slice and records the item limit without running producers.
     #[must_use]
     pub fn new(items: &'a [T], limit: NonZeroUsize) -> Self {
@@ -49,7 +49,7 @@ impl<'a, T: ToRedacted> RedactedList<'a, T> {
     }
 }
 
-impl<T: ToRedacted> ToRedacted for RedactedList<'_, T> {
+impl<T: Redactable> Redactable for RedactedList<'_, T> {
     fn to_redacted(&self) -> RedactedValue {
         let included = self.items.len().min(self.limit.get());
         let items: Value = self.items[..included]

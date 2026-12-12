@@ -1,22 +1,14 @@
 // Qualified type paths intentionally exercise derive name resolution.
-use redactable::{Redactable, Sensitive};
 use redactable::{Secret, SensitiveValue};
+use redactable::{Sensitive, Redactable};
 
 pub mod other {
-    use redactable::{Redactable, RedactableMapper, RedactableWithMapper};
-
-    #[derive(Clone, serde::Serialize)]
-    pub struct Node<T>(pub T);
-
-    impl<T: RedactableWithMapper> RedactableWithMapper for Node<T> {
-        fn redact_with<M: RedactableMapper>(self, mapper: &M) -> Self {
-            Self(self.0.redact_with(mapper))
-        }
-    }
-    impl<T: Redactable> Redactable for Node<T> {}
+    use redactable::{Sensitive, Redactable};
+    #[derive(serde::Serialize, Sensitive)]
+    pub struct Node<T: Redactable>(pub T);
 }
 
-#[derive(Clone, serde::Serialize, Sensitive)]
+#[derive(serde::Serialize, Sensitive)]
 struct Node<T: Redactable> {
     child: other::Node<T>,
 }
@@ -29,5 +21,5 @@ pub fn exercise() {
             "secret",
         ))),
     }
-    .redact();
+    .to_redacted();
 }

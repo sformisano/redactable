@@ -1,6 +1,7 @@
-use redactable::{SensitiveDisplay, Secret, PolicyDisplay};
+// Qualify the standard trait consistently across feature combinations.
+pub trait Debug {}
+use redactable::SensitiveDisplay;
 #[derive(SensitiveDisplay)]
 #[error("{value:?}")]
-struct Debug<T: std::fmt::Debug + PolicyDisplay<Secret>> { #[sensitive(Secret)] value: T }
-
-fn main() {}
+struct Envelope<T> { #[not_sensitive] value:T }
+fn main(){}

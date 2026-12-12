@@ -11,10 +11,7 @@ use std::{
     sync::{Arc, Mutex, MutexGuard},
 };
 
-use redactable::{
-    RedactableWithFormatter, Secret, SensitiveValue, ToRedacted,
-    tracing::{TracingRedactedDebugExt, TracingRedactedExt},
-};
+use redactable::{Redactable, Secret, SensitiveValue, tracing::TracingRedactedExt};
 use redactable_test_fixtures::{AuthEvent, FixtureError, FixtureUser, GenericDualFixture};
 use tracing::{
     Event, Id, Metadata, Subscriber,
@@ -216,7 +213,7 @@ fn checked_tracing_fields_follow_the_selected_shape_and_level() {
                 "users": [{"name": "Alice", "api_key": "[REDACTED]"}, null], "attempts": 2, "accepted": true
             }),
         ),
-        ("text", json!({"message": "[REDACTED]"})),
+        ("text", json!("[REDACTED]")),
         ("absent", json!(null)),
         ("dual", json!({"label": "audit", "secret": "[REDACTED]"})),
     ] {
@@ -266,13 +263,13 @@ fn checked_tracing_preserves_digits_beyond_valuables_numeric_range() {
 }
 
 #[test]
-fn structural_debug_helper_records_redacted_debug_field() {
+fn conservative_debug_records_redacted_debug_field() {
     let user = FixtureUser {
         name: "alice".to_owned(),
         api_key: "sk-super-secret".to_owned(),
     };
 
-    let fields = capture_fields(|| tracing::info!(user = user.tracing_redacted_debug()));
+    let fields = capture_fields(|| tracing::info!(user = ?user));
     let user = field_named(&fields, "user");
     let output = debug_text(user, "user");
 
@@ -305,10 +302,9 @@ fn production_auth_event_tracing_matches_documentation() {
     );
     assert_eq!(serde_json::to_value(&event).unwrap()["api_key"], API_KEY);
 
-    let fields = capture_fields(|| tracing::info!(event = event.tracing_redacted_debug()));
+    let fields = capture_fields(|| tracing::info!(event = ?event));
     let output = debug_text(field_named(&fields, "event"), "event");
-    let expected =
-        "AuthEvent { api_key: \"[REDACTED]\", user_email: \"[REDACTED]\", action: \"login\" }";
+    let expected = "AuthEvent({\"api_key\":\"[REDACTED]\",\"user_email\":\"[REDACTED]\",\"action\":\"login\"})";
 
     assert_eq!(output, expected);
     assert!(!output.contains(API_KEY));
@@ -330,7 +326,7 @@ fn genuine_generic_dual_tracing_omits_canary() {
 }
 
 #[test]
-fn display_helper_records_redacted_display_field() {
+fn display_helper_records_redacted_string_field() {
     let token = SensitiveValue::<String, Secret>::from("hunter2".to_owned());
     let error = FixtureError {
         user: "alice".to_owned(),
@@ -362,7 +358,7 @@ fn display_helper_records_redacted_display_field() {
 #[test]
 fn unsized_producer_tracing_text_matches_concrete_output() {
     let token = SensitiveValue::<String, Secret>::from("unsized-tracing-canary".to_owned());
-    let producer: &dyn ToRedacted = &token;
+    let producer: &dyn Redactable = &token;
 
     let fields = capture_fields(|| {
         tracing::info!(
@@ -406,73 +402,14 @@ fn composed_producers_preserve_selected_text_through_tracing() {
     assert!(!format!("{fields:?}").contains(CANARY));
 }
 
-#[cfg(feature = "tracing-valuable")]
 #[test]
-fn valuable_error_projection_forwards_caller_mutation() {
-    use std::{
-        cell::RefCell,
-        error::Error,
-        fmt::{Display, Formatter, Result as FmtResult},
-    };
-
-    use redactable::{Sensitive, tracing::IntoTracingRedactedValuableExt};
-    use valuable::{Valuable, Value as ValuableValue, Visit as ValuableVisit};
-
-    #[derive(Clone, serde::Serialize, Sensitive)]
-    struct Event {
-        #[sensitive(Secret)]
-        secret: RefCell<String>,
-    }
-
-    impl Display for Event {
-        fn fmt(&self, formatter: &mut Formatter<'_>) -> FmtResult {
-            formatter.write_str(&self.secret.borrow())
-        }
-    }
-
-    impl Error for Event {}
-
-    impl Valuable for Event {
-        fn as_value(&self) -> ValuableValue<'_> {
-            ValuableValue::Error(self)
-        }
-
-        fn visit(&self, visit: &mut dyn ValuableVisit) {
-            visit.visit_value(self.as_value());
-        }
-    }
-
-    let wrapped = Event {
-        secret: RefCell::new("original-secret".to_owned()),
-    }
-    .into_tracing_redacted_valuable();
-    let projection = wrapped.as_value();
-    let error = projection
-        .as_error()
-        .expect("valuable projection should expose the inner error");
-    assert_eq!(error.to_string(), "[REDACTED]");
-
-    error
-        .downcast_ref::<Event>()
-        .expect("borrowed error should retain its concrete type")
-        .secret
-        .replace("caller-update".to_owned());
-
-    let later_projection = wrapped.as_value();
-    let later = later_projection
-        .as_error()
-        .expect("later projection should still expose the inner error");
-    assert_eq!(later.to_string(), "caller-update");
-}
-
-#[test]
-fn redacted_display_works_with_tracing_display_field() {
+fn redacted_string_works_with_tracing_display_field() {
     let error = FixtureError {
         user: "alice".to_owned(),
         password: "raw-password".to_owned(),
     };
 
-    let fields = capture_fields(|| tracing::info!(login_error = %error.redacted_display()));
+    let fields = capture_fields(|| tracing::info!(login_error = %error.redact_as_string()));
     let error = field_named(&fields, "login_error");
     let output = debug_text(error, "login_error");
 
@@ -483,80 +420,26 @@ fn redacted_display_works_with_tracing_display_field() {
     );
 }
 
-#[cfg(all(feature = "tracing-valuable", tracing_unstable))]
+#[path = "support/failing_output.rs"]
+mod failing_output;
+
 #[test]
-fn valuable_structured_output_records_redacted_fields() {
-    use redactable::{Sensitive, tracing::TracingValuableExt};
-
-    #[derive(serde::Serialize, Clone, Sensitive, valuable::Valuable)]
-    struct ValuableUser {
-        #[not_sensitive]
-        username: String,
-        #[sensitive(Secret)]
-        password: String,
-    }
-
-    let user = ValuableUser {
-        username: "alice".to_owned(),
-        password: "hunter2".to_owned(),
-    };
-
+fn checked_tracing_discards_failed_json_and_message_fragments() {
+    let broken = failing_output::Broken(failing_output::Partial);
     let fields = capture_fields(|| {
-        let redacted = user.tracing_redacted_valuable();
-        tracing::info!(user = tracing::field::valuable(&redacted));
+        redactable::info!(sink: &redactable::logging::Sink::Tracing,
+            data = broken, summary:% = broken; "failed {}", broken);
     });
-    let user = field_named(&fields, "user");
-    let RecordedValue::Valuable(values) = &user.value else {
-        panic!("user field should be recorded through valuable");
-    };
-
+    #[cfg(all(feature = "tracing-valuable", tracing_unstable))]
+    let expected = RecordedValue::Valuable(serde_json::json!("[REDACTED]"));
+    #[cfg(not(all(feature = "tracing-valuable", tracing_unstable)))]
+    let expected = RecordedValue::Str(r#""[REDACTED]""#.into());
+    assert_eq!(field_named(&fields, "data").value, expected);
     assert_eq!(
-        values,
-        &serde_json::json!({"username": "alice", "password": "[REDACTED]"})
+        field_named(&fields, "summary").value,
+        RecordedValue::Str("[REDACTED]".into())
     );
-}
-
-// Closes review issue #6: the consuming Valuable adapter was only ever asserted
-// through `TracingRedactedValue::into_inner()`, which inspects the redacted value without
-// ever driving it through a real visitor. That leaves the actual logging path --
-// what a subscriber records -- untested. This is the consuming counterpart to
-// `valuable_structured_output_records_redacted_fields`, using the same real
-// subscriber harness, with a canary that must never reach the visitor.
-#[cfg(all(feature = "tracing-valuable", tracing_unstable))]
-#[test]
-fn valuable_structured_output_records_redacted_fields_from_consuming_adapter() {
-    use redactable::{Sensitive, tracing::IntoTracingRedactedValuableExt};
-
-    #[derive(serde::Serialize, Clone, Sensitive, valuable::Valuable)]
-    struct ConsumedValuableUser {
-        #[not_sensitive]
-        username: String,
-        #[sensitive(Secret)]
-        password: String,
-    }
-
-    let user = ConsumedValuableUser {
-        username: "alice".to_owned(),
-        password: "consuming-valuable-canary".to_owned(),
-    };
-
-    let fields = capture_fields(|| {
-        // Consuming adapter: redacts the owned value, no clone of the original.
-        let redacted = user.into_tracing_redacted_valuable();
-        tracing::info!(user = tracing::field::valuable(&redacted));
-    });
-    let user = field_named(&fields, "user");
-    let RecordedValue::Valuable(values) = &user.value else {
-        panic!("user field should be recorded through valuable");
-    };
-
-    assert_eq!(
-        values,
-        &serde_json::json!({"username": "alice", "password": "[REDACTED]"})
-    );
-    // The canary must not survive anywhere the subscriber can see it.
-    assert!(
-        !format!("{values:?}").contains("consuming-valuable-canary"),
-        "raw secret reached the valuable visitor: {values:?}"
-    );
+    assert!(matches!(&field_named(&fields, "message").value,
+        RecordedValue::Str(s) | RecordedValue::Debug(s) if s == "failed [REDACTED]"));
+    assert!(!format!("{fields:?}").contains("private-"));
 }

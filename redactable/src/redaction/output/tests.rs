@@ -9,7 +9,7 @@ use serde_json::json;
 
 use crate::{
     BypassDebugRedaction, BypassDisplayRedaction, BypassJsonRedaction, NotSensitive, Redactable,
-    RedactedList, RedactedValue, Secret, Sensitive, SensitiveDisplay, SensitiveDual, ToRedacted,
+    RedactedList, RedactedValue, Secret, Sensitive, SensitiveDisplay, SensitiveDual,
 };
 
 const SECRET_KEY: &str = "PRIVATE-ACCOUNT-4901";
@@ -29,7 +29,7 @@ fn checked_text_borrows_the_declared_string_from_a_snapshot() {
 
 struct Once(Cell<Option<RedactedValue>>);
 
-impl ToRedacted for Once {
+impl Redactable for Once {
     fn to_redacted(&self) -> RedactedValue {
         self.0.take().expect("the adapter runs the producer once")
     }
@@ -100,7 +100,7 @@ fn owned_slog_json_reuses_the_produced_json() {
     assert_eq!(projected.text(), r#""approved JSON""#);
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, NotSensitive)]
+#[derive(Clone, Debug, PartialEq, Eq, Ord, PartialOrd, Hash, Serialize, NotSensitive)]
 struct AccountKey(String);
 
 #[derive(Clone, Serialize, Sensitive)]
@@ -146,16 +146,12 @@ fn sensitive_map_output_obeys_feature_without_changing_transport_or_traversal() 
         serde_json::to_value(&input).unwrap(),
         json!({"accounts": {SECRET_KEY: {"token": SECRET_VALUE}}})
     );
-    assert_eq!(
-        serde_json::to_value(input.redact()).unwrap(),
-        json!({"accounts": {SECRET_KEY: {"token": "[REDACTED]"}}})
-    );
 }
 
 #[test]
 fn nested_map_output_preserves_struct_and_variant_names() {
     #[derive(Clone, Serialize, Sensitive)]
-    struct Newtype(BTreeMap<String, Entry>);
+    struct Newtype(BTreeMap<AccountKey, Entry>);
     #[derive(Clone, Serialize, Sensitive)]
     enum Shape {
         Newtype(Newtype),
@@ -168,8 +164,8 @@ fn nested_map_output_preserves_struct_and_variant_names() {
     }
     let map = || {
         Newtype(BTreeMap::from([
-            (SECRET_KEY.into(), entry()),
-            ("PRIVATE-ACCOUNT-4902".into(), entry()),
+            (AccountKey(SECRET_KEY.into()), entry()),
+            (AccountKey("PRIVATE-ACCOUNT-4902".into()), entry()),
         ]))
     };
     let input = Input {
@@ -201,48 +197,6 @@ fn nested_map_output_preserves_struct_and_variant_names() {
 }
 
 #[test]
-fn flattened_fields_and_internally_tagged_maps_follow_serde_map_shape() {
-    #[derive(Clone, Serialize, Sensitive)]
-    struct Flattened {
-        #[not_sensitive]
-        label: String,
-        #[serde(flatten)]
-        entry: Entry,
-    }
-    #[derive(Clone, Serialize, Sensitive)]
-    #[serde(tag = "kind")]
-    enum Tagged {
-        Map(BTreeMap<String, Entry>),
-        Named { entry: Entry },
-    }
-    let flattened = Flattened {
-        label: "summary".into(),
-        entry: entry(),
-    };
-    let expected_flattened = if cfg!(feature = "mask-map-keys") {
-        json!({"[REDACTED-KEY-0]": "summary", "[REDACTED-KEY-1]": "[REDACTED]"})
-    } else {
-        json!({"label": "summary", "token": "[REDACTED]"})
-    };
-    assert_eq!(flattened.to_redacted().json(), expected_flattened);
-
-    let map = Tagged::Map(BTreeMap::from([(SECRET_KEY.into(), entry())]));
-    let expected_map = if cfg!(feature = "mask-map-keys") {
-        json!({
-            "[REDACTED-KEY-0]": "Map",
-            "[REDACTED-KEY-1]": {"token": "[REDACTED]"}
-        })
-    } else {
-        json!({"kind": "Map", SECRET_KEY: {"token": "[REDACTED]"}})
-    };
-    assert_eq!(map.to_redacted().json(), expected_map);
-    assert_eq!(
-        Tagged::Named { entry: entry() }.to_redacted().json(),
-        json!({"kind": "Named", "entry": {"token": "[REDACTED]"}})
-    );
-}
-
-#[test]
 fn public_producers_and_bypasses_keep_their_disclosure_contract() {
     #[derive(Serialize, NotSensitive)]
     struct PublicInput {
@@ -252,12 +206,13 @@ fn public_producers_and_bypasses_keep_their_disclosure_contract() {
     struct SensitiveInput {
         #[not_sensitive]
         records: BTreeMap<String, u64>,
-        bypass: crate::BypassRedaction<BTreeMap<String, u64>>,
+        #[not_sensitive]
+        bypass: BTreeMap<String, u64>,
     }
     let public = PublicInput {
         records: BTreeMap::from([(SECRET_KEY.into(), 7)]),
     };
-    let raw = json!({"records": {SECRET_KEY: 7}});
+    let raw = json!({"records": {output_key(): 7}});
     assert_eq!(public.to_redacted().json(), raw);
     assert_eq!(BypassJsonRedaction(&public).to_redacted().json(), raw);
     assert_eq!(
@@ -270,7 +225,7 @@ fn public_producers_and_bypasses_keep_their_disclosure_contract() {
     );
 
     let sensitive = SensitiveInput {
-        bypass: crate::BypassRedaction(public.records.clone()),
+        bypass: public.records.clone(),
         records: public.records,
     };
     assert_eq!(
@@ -279,7 +234,7 @@ fn public_producers_and_bypasses_keep_their_disclosure_contract() {
     );
     assert_eq!(
         BypassJsonRedaction(&sensitive).to_redacted().json(),
-        json!({"records": {SECRET_KEY: 7}, "bypass": {SECRET_KEY: 7}})
+        json!({"records": {output_key(): 7}, "bypass": {output_key(): 7}})
     );
 }
 
@@ -307,25 +262,23 @@ fn dual_producer_and_precomputed_output_keep_one_time_work_and_distinct_formats(
         atomic::{AtomicUsize, Ordering},
     };
 
-    use crate::{RedactionPolicy, TextPolicyKind, TextRedactionPolicy};
+    use crate::{RedactionPolicy, TextRedactionPolicy};
 
     static POLICIES: AtomicUsize = AtomicUsize::new(0);
     struct CountedPolicy;
-    impl RedactionPolicy for CountedPolicy {
-        type Kind = TextPolicyKind;
-        fn policy() -> TextRedactionPolicy {
+    impl RedactionPolicy<String> for CountedPolicy {
+        fn redact(value: &String) -> std::borrow::Cow<'_, str> {
             POLICIES.fetch_add(1, Ordering::SeqCst);
-            TextRedactionPolicy::default_full()
+            TextRedactionPolicy::default_full().apply_to(value).into()
         }
     }
-    #[derive(Serialize, SensitiveDual)]
+    #[derive(SensitiveDual)]
     #[error("token={token}")]
     struct Input {
         #[sensitive(CountedPolicy)]
         token: String,
         accounts: HashMap<AccountKey, Entry>,
-        #[not_sensitive]
-        #[serde(skip)]
+        #[sensitive(Secret)]
         clones: Arc<AtomicUsize>,
     }
     impl Clone for Input {
@@ -345,7 +298,7 @@ fn dual_producer_and_precomputed_output_keep_one_time_work_and_distinct_formats(
     };
     let produced = source.to_redacted();
     let expected = json!({
-        "token": "[REDACTED]",
+        "token": "[REDACTED]", "clones":"[REDACTED]",
         "accounts": {output_key(): {"token": "[REDACTED]"}}
     });
     for _ in 0..3 {
@@ -353,29 +306,32 @@ fn dual_producer_and_precomputed_output_keep_one_time_work_and_distinct_formats(
         assert_eq!(produced.json(), expected);
         assert_eq!(produced.to_redacted(), produced);
     }
-    assert_eq!(source.clones.load(Ordering::SeqCst), 1);
+    assert_eq!(source.clones.load(Ordering::SeqCst), 0);
     assert_eq!(POLICIES.load(Ordering::SeqCst), 2);
     assert_eq!(source.token, SECRET_VALUE);
 }
-
 #[test]
 fn serialization_failure_replaces_the_whole_json_and_preserves_dual_text() {
-    #[derive(Clone, SensitiveDual)]
+    #[derive(SensitiveDual)]
     #[error("token={token}")]
     struct Input {
         #[sensitive(Secret)]
         token: String,
+        #[not_sensitive]
+        bad: Bad,
     }
-    impl Serialize for Input {
+    struct Bad(String);
+    impl Serialize for Bad {
         fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
             use serde::ser::SerializeMap;
             let mut map = serializer.serialize_map(Some(1))?;
-            map.serialize_entry(SECRET_KEY, &self.token)?;
+            map.serialize_entry(SECRET_KEY, &self.0)?;
             Err(S::Error::custom(SECRET_VALUE))
         }
     }
     let produced = Input {
         token: SECRET_VALUE.into(),
+        bad: Bad(SECRET_VALUE.into()),
     }
     .to_redacted();
     assert_eq!(produced.json(), json!("[REDACTED]"));

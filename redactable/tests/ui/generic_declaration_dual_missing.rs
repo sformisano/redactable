@@ -1,6 +1,6 @@
-use redactable::{SensitiveDual, __private::DeclaredFormatting};
+use redactable::{SensitiveDual};
 #[derive(SensitiveDual)]
 #[error("{value}")]
-struct Envelope<T: DeclaredFormatting> { value: T }
+struct Envelope<T> { value: T }
 
 fn main() {}

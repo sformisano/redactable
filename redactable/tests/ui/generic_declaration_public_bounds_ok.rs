@@ -1,4 +1,4 @@
-use redactable::{DeclaredFormatting, RedactableWithFormatter, SensitiveDisplay, SensitiveDual, ToRedacted};
+use redactable::{SensitiveDisplay, SensitiveDual, Redactable};
 use std::fmt;
 
 #[derive(Clone, serde::Serialize)]
@@ -80,80 +80,23 @@ struct TupleDebugFirst<T>(#[not_sensitive] T) where for<'a> &'a T: fmt::Display 
 
 #[derive(Clone, serde::Serialize, SensitiveDual)]
 #[error("{value} {value:?}")]
-struct Dual<T> where for<'a> &'a T: fmt::Display + fmt::Debug {
+struct Dual<T:serde::Serialize> where for<'a> &'a T: fmt::Display + fmt::Debug {
     #[not_sensitive]
     value: T,
 }
 
 #[derive(Clone, serde::Serialize, SensitiveDual)]
 #[error("{value:?} {value}")]
-struct DualDebugFirst<T> where for<'a> &'a T: fmt::Display + fmt::Debug {
+struct DualDebugFirst<T:serde::Serialize> where for<'a> &'a T: fmt::Display + fmt::Debug {
     #[not_sensitive]
     value: T,
 }
-
-// These impls overlap if borrowed formatting makes the generated impls unconditional.
-trait NoProducer {}
-impl<T: ToRedacted> NoProducer for T {}
-impl NoProducer for Display<RefOnly> {}
-impl NoProducer for Debug<RefOnly> {}
-impl NoProducer for Both<RefOnly> {}
-impl NoProducer for Both<DisplayOnly> {}
-impl NoProducer for Both<DebugOnly> {}
-impl NoProducer for Dual<RefOnly> {}
-impl NoProducer for NamedDisplayFirst<DisplayOnly> {}
-impl NoProducer for NamedDisplayFirst<DebugOnly> {}
-impl NoProducer for NamedDebugFirst<DisplayOnly> {}
-impl NoProducer for NamedDebugFirst<DebugOnly> {}
-impl NoProducer for TupleDisplayFirst<DisplayOnly> {}
-impl NoProducer for TupleDisplayFirst<DebugOnly> {}
-impl NoProducer for TupleDebugFirst<DisplayOnly> {}
-impl NoProducer for TupleDebugFirst<DebugOnly> {}
-impl NoProducer for Dual<DisplayOnly> {}
-impl NoProducer for Dual<DebugOnly> {}
-impl NoProducer for DualDebugFirst<DisplayOnly> {}
-impl NoProducer for DualDebugFirst<DebugOnly> {}
-
-trait NoFormatter {}
-impl<T: RedactableWithFormatter> NoFormatter for T {}
-impl NoFormatter for Display<RefOnly> {}
-impl NoFormatter for Debug<RefOnly> {}
-impl NoFormatter for Both<RefOnly> {}
-impl NoFormatter for Dual<RefOnly> {}
-
-trait NoDeclaration {}
-impl<T: DeclaredFormatting> NoDeclaration for T {}
-impl NoDeclaration for Display<RefOnly> {}
-impl NoDeclaration for Debug<RefOnly> {}
-impl NoDeclaration for Both<RefOnly> {}
-impl NoDeclaration for Dual<RefOnly> {}
-
-trait NoDebug {}
-impl<T: fmt::Debug> NoDebug for T {}
-impl NoDebug for Display<RefOnly> {}
-impl NoDebug for Debug<RefOnly> {}
-impl NoDebug for Both<RefOnly> {}
-impl NoDebug for Dual<RefOnly> {}
-
-#[cfg(feature = "slog")]
-trait NoSlog {}
-#[cfg(feature = "slog")]
-impl<T: redactable::slog::SlogRedacted> NoSlog for T {}
-#[cfg(feature = "slog")]
-impl NoSlog for Display<RefOnly> {}
-
-#[cfg(feature = "tracing")]
-trait NoTracing {}
-#[cfg(feature = "tracing")]
-impl<T: redactable::tracing::TracingRedacted> NoTracing for T {}
-#[cfg(feature = "tracing")]
-impl NoTracing for Display<RefOnly> {}
 
 #[derive(SensitiveDisplay)]
 #[error("{value}")]
 struct Override<T> where for<'a> &'a T: fmt::Display {
     #[not_sensitive]
-    #[redactable(recursive)]
+
     value: T,
 }
 

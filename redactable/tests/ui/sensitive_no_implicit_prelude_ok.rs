@@ -21,16 +21,16 @@ impl ::core::fmt::Display for PublicValue {
 
 #[derive(::core::clone::Clone, redactable::Sensitive)]
 #[derive(serde::Serialize)]
-struct StructuralSecret(#[sensitive(redactable::Secret)] ::std::string::String);
+struct RecordSecret(#[sensitive(redactable::Secret)] ::std::string::String);
 
 fn main() {
     let display = DisplaySecret {
         value: <::std::string::String as ::core::convert::From<&str>>::from("secret-canary"),
     };
-    let _ = redactable::ToRedacted::to_redacted(&display);
-    let _ = redactable::ToRedacted::to_redacted(&PublicValue);
-    let structural = StructuralSecret(
+    let _ = redactable::Redactable::to_redacted(&display);
+    let _ = redactable::Redactable::to_redacted(&PublicValue);
+    let record = RecordSecret(
         <::std::string::String as ::core::convert::From<&str>>::from("secret-canary"),
     );
-    let _ = redactable::Redactable::redact(structural);
+    let _ = redactable::Redactable::to_redacted(&record);
 }

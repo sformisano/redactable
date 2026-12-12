@@ -1,6 +1,6 @@
 use std::fmt;
 
-use redactable::ToRedacted;
+use redactable::Redactable;
 
 struct DisplayOnly;
 
@@ -10,7 +10,7 @@ impl fmt::Display for DisplayOnly {
     }
 }
 
-fn require_output<T: ToRedacted>(_: &T) {}
+fn require_output<T: Redactable>(_: &T) {}
 
 fn main() {
     require_output(&DisplayOnly);

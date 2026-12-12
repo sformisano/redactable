@@ -7,42 +7,105 @@ use rustc_json::compiler_error_lines;
 use trybuild::TestCases;
 
 #[test]
-fn declared_fields_preserve_supported_composition() {
+fn disclosure_declarations() {
     let cases = TestCases::new();
-    cases.pass("tests/ui/safety_declarations_ok.rs");
-    cases.pass("tests/ui/safety_selected_templates_ok.rs");
-    cases.pass("tests/ui/safety_manual_output_ok.rs");
+    cases.pass("tests/ui/derive_generated_internals_ok.rs");
+    cases.pass("tests/ui/followup_generated_definition_scope_ok.rs");
+    cases.pass("tests/ui/followup_generated_identifier_collisions_ok.rs");
+    cases.compile_fail("tests/ui/not_sensitive_debug_requires_debug.rs");
+    cases.pass("tests/ui/not_sensitive_display_foreign_type_ok.rs");
+    cases.compile_fail("tests/ui/not_sensitive_display_not_sensitive_rejected.rs");
+    cases.pass("tests/ui/not_sensitive_display_refcell_clone_ok.rs");
+    cases.compile_fail("tests/ui/not_sensitive_display_requires_display.rs");
+    cases.compile_fail("tests/ui/not_sensitive_display_sensitive_rejected.rs");
+    cases.compile_fail("tests/ui/not_sensitive_display_sensitive_value_requires_display.rs");
+    cases.compile_fail("tests/ui/not_sensitive_display_union_rejected.rs");
+    cases.compile_fail("tests/ui/not_sensitive_not_sensitive_rejected.rs");
+    cases.pass("tests/ui/not_sensitive_refcell_clone_ok.rs");
+    cases.compile_fail("tests/ui/not_sensitive_sensitive_rejected.rs");
+    cases.compile_fail("tests/ui/not_sensitive_union_rejected.rs");
+    cases.compile_fail("tests/ui/not_sensitive_variant_attr_rejected.rs");
+    cases.compile_fail("tests/ui/phase01_user_phantom_data_no_traversal.rs");
+    cases.compile_fail("tests/ui/projection_alias_rejected.rs");
+    cases.compile_fail("tests/ui/projection_duplicate_producer_rejected.rs");
+    cases.compile_fail("tests/ui/projection_each_rejected.rs");
+    cases.compile_fail("tests/ui/projection_foreign_rejected.rs");
+    cases.compile_fail("tests/ui/projection_history_rejected.rs");
+    cases.compile_fail("tests/ui/projection_json_rejected.rs");
+    cases.compile_fail("tests/ui/projection_key_rejected.rs");
+    cases.compile_fail("tests/ui/projection_lock_rejected.rs");
+    cases.compile_fail("tests/ui/projection_map_rejected.rs");
+    cases.compile_fail("tests/ui/projection_newtype_rejected.rs");
+    cases.pass("tests/ui/projection_nonzero_ok.rs");
+    cases.compile_fail("tests/ui/projection_partial_option_rejected.rs");
+    cases.compile_fail("tests/ui/projection_partial_rejected.rs");
+    cases.compile_fail("tests/ui/projection_raw_id_rejected.rs");
+    cases.compile_fail("tests/ui/projection_rawkey_rejected.rs");
+    cases.compile_fail("tests/ui/projection_rawnumber_rejected.rs");
+    cases.compile_fail("tests/ui/projection_result_rejected.rs");
+    cases.compile_fail("tests/ui/projection_serde_rejected.rs");
+    cases.compile_fail("tests/ui/projection_serde_skip_rejected.rs");
+    cases.compile_fail("tests/ui/projection_skip_variant_rejected.rs");
+    cases.compile_fail("tests/ui/projection_stack_rejected.rs");
+    #[cfg(feature = "tracing")]
+    cases.compile_fail("tests/ui/projection_tracing_rejected.rs");
+    cases.compile_fail("tests/ui/projection_undeclared_rejected.rs");
+    cases.compile_fail("tests/ui/projection_unknown_rejected.rs");
+    cases.compile_fail("tests/ui/projection_weakening_rejected.rs");
+    cases.compile_fail("tests/ui/projection_wrong_partial_rejected.rs");
+    cases.compile_fail("tests/ui/safety_hidden_channel_construction.rs");
+    cases.compile_fail("tests/ui/safety_value_construction.rs");
+    cases.pass("tests/ui/safety_value_fallbacks_ok.rs");
+    cases.compile_fail("tests/ui/safety_value_no_view.rs");
+    cases.compile_fail("tests/ui/sensitive_bare_sensitive_rejected.rs");
+    cases.compile_fail("tests/ui/sensitive_container_not_sensitive_rejected.rs");
+    cases.compile_fail("tests/ui/sensitive_display_dual_without_sensitive_rejected.rs");
+    cases.compile_fail("tests/ui/sensitive_display_dynamic_width_rejected.rs");
+    cases.pass("tests/ui/sensitive_display_fill_chars_ok.rs");
+    cases.compile_fail("tests/ui/sensitive_display_missing_template_rejected.rs");
+    cases.pass("tests/ui/sensitive_display_nested_ok.rs");
+    cases.pass("tests/ui/sensitive_display_raw_ok.rs");
+    cases.compile_fail("tests/ui/sensitive_display_sparse_positional_rejected.rs");
+    cases.pass("tests/ui/sensitive_display_strict_ok.rs");
+    cases.compile_fail("tests/ui/sensitive_display_undeclared_field_rejected.rs");
+    cases.pass("tests/ui/sensitive_display_unicode_fields_ok.rs");
+    cases.compile_fail("tests/ui/sensitive_display_union_rejected.rs");
+    cases.compile_fail("tests/ui/sensitive_display_unknown_field_rejected.rs");
+    cases.compile_fail("tests/ui/sensitive_display_unsupported_specifier_rejected.rs");
+    cases.compile_fail("tests/ui/sensitive_display_variant_attr_rejected.rs");
+    cases.pass("tests/ui/sensitive_dual_generic_ok.rs");
+    cases.compile_fail("tests/ui/sensitive_dual_hygienic_witness_forgery_rejected.rs");
+    cases.compile_fail("tests/ui/sensitive_dual_without_display_rejected.rs");
+    cases.pass("tests/ui/sensitive_empty_enums_ok.rs");
+    #[cfg(feature = "ip-address")]
+    cases.compile_fail("tests/ui/sensitive_ip_alias_container_rejected.rs");
+    cases.pass("tests/ui/sensitive_no_implicit_prelude_ok.rs");
+    cases.compile_fail("tests/ui/sensitive_scalar_non_secret_rejected.rs");
+    cases.compile_fail("tests/ui/sensitive_union_rejected.rs");
+    cases.compile_fail("tests/ui/sensitive_variant_attr_rejected.rs");
+    cases.compile_fail("tests/ui/sensitive_variant_not_sensitive_rejected.rs");
+    #[cfg(feature = "slog")]
+    cases.compile_fail("tests/ui/slog_redacted_raw_string_rejected.rs");
+    cases.compile_fail("tests/ui/to_redacted_arbitrary_debug_rejected.rs");
+    cases.compile_fail("tests/ui/to_redacted_arbitrary_display_rejected.rs");
+    cases.compile_fail("tests/ui/to_redacted_option_raw_string_rejected.rs");
+    cases.compile_fail("tests/ui/to_redacted_raw_number_rejected.rs");
+    cases.compile_fail("tests/ui/to_redacted_raw_string_rejected.rs");
+    cases.compile_fail("tests/ui/direct_undeclared_outputs_rejected.rs");
 }
-
-#[test]
-fn undeclared_fields_and_override_siblings_are_rejected() {
-    let cases = TestCases::new();
-    if cfg!(feature = "slog") {
-        cases.compile_fail("tests/ui/safety_undecided_fields_slog.rs");
-        cases.compile_fail("tests/ui/safety_undecided_sets_slog.rs");
-        cases.compile_fail("tests/ui/safety_recursive_overrides_slog.rs");
-        cases.compile_fail("tests/ui/safety_missing_companion_slog.rs");
-    } else {
-        cases.compile_fail("tests/ui/safety_undecided_fields.rs");
-        cases.compile_fail("tests/ui/safety_undecided_sets.rs");
-        cases.compile_fail("tests/ui/safety_recursive_overrides.rs");
-        cases.compile_fail("tests/ui/safety_missing_companion.rs");
-    }
-}
-
 /// Cargo's rendered output merges identical diagnostics, so a stderr snapshot
 /// cannot show an error emitted twice. The JSON stream keeps every emission.
 #[test]
 fn undeclared_fields_report_each_error_once() {
     const SOURCE: &str = r#"
-use redactable::{DeclaredFormatting, Redactable, Secret, Sensitive, SensitiveDisplay, SensitiveDual};
+use redactable::{Redactable, Secret, Sensitive, SensitiveDisplay, SensitiveDual};
 
 #[derive(Clone, serde::Serialize)]
 struct Opaque;
 
 #[derive(Clone, serde::Serialize, Sensitive)]
-struct StructuralOwner {
-    structural_field: String,
+struct RecordOwner {
+    record_field: String,
 }
 
 #[derive(Clone, serde::Serialize, Sensitive)]
@@ -53,8 +116,7 @@ enum VariantOwner {
 
 #[derive(Clone, serde::Serialize, Sensitive)]
 struct PolicyOwner {
-    #[sensitive(Secret)]
-    policy_field: Opaque,
+    #[sensitive(redactable::Email)] policy_field: Opaque,
 }
 
 #[derive(SensitiveDisplay)]
@@ -77,7 +139,7 @@ struct GenericOwner<T: Redactable> {
 
 #[derive(SensitiveDisplay)]
 #[error("{value} {public} {generic_template_raw}")]
-struct GenericDisplayOwner<T: DeclaredFormatting> {
+struct GenericDisplayOwner<T: Redactable> {
     value: T,
     #[not_sensitive]
     public: u32,
@@ -99,12 +161,11 @@ enum DynamicEvent {
     #[error("tuple")]
     TupleJson(PayloadAlias),
     #[error("named")]
-    Named { named_json: std::collections::BTreeMap<String, PayloadAlias> },
+    Named { named_json: Vec<PayloadAlias> },
 }
 
 #[derive(Clone, serde::Serialize, Sensitive)]
 struct RecursiveOverride {
-    #[redactable(recursive)]
     recursive_json: Option<PayloadAlias>,
 }
 
@@ -115,14 +176,12 @@ struct Credential(#[sensitive(Secret)] String);
 struct Count(#[not_sensitive] u16);
 
 type DynamicMap = std::collections::HashMap<PayloadAlias, Count>;
-type OrderedMap = std::collections::BTreeMap<Credential, String>;
+type OrderedMap = std::collections::BTreeMap<Credential, Count>;
 
 #[derive(Clone, serde::Serialize, Sensitive)]
 struct UnapprovedKeys {
     raw_key: std::collections::HashMap<serde_json::Value, Count>,
-    #[sensitive(Secret)]
-    private_map_key: std::collections::HashMap<PayloadAlias, String>,
-    #[redactable(recursive)]
+    private_map_key: std::collections::HashMap<PayloadAlias, Count>,
     nested_key: Option<Vec<DynamicMap>>,
     ordered_key: std::collections::BTreeMap<Credential, Count>,
 }
@@ -130,25 +189,14 @@ struct UnapprovedKeys {
 #[derive(Clone, serde::Serialize, SensitiveDual)]
 #[error("summary")]
 struct SelectedSummary {
-    #[sensitive(Secret)]
     omitted_key: Option<OrderedMap>,
-}
-
-fn map_policy_helpers(
-    private_hash: std::collections::HashMap<Credential, String>,
-    private_tree: OrderedMap,
-) {
-    let _borrowed_hash = redactable::apply_policy_ref::<Secret, _>(&private_hash);
-    let _owned_hash = redactable::apply_policy::<Secret, _>(private_hash);
-    let _borrowed_tree = redactable::apply_policy_ref::<Secret, _>(&private_tree);
-    let _owned_tree = redactable::apply_policy::<Secret, _>(private_tree);
 }
 
 fn main() {}
 "#;
     // Each name identifies one diagnostic at its declaration or policy call.
     const UNDECLARED: [&str; 8] = [
-        "structural_field",
+        "record_field",
         "TupleVariant",
         "named_variant_field",
         "policy_field",
@@ -167,16 +215,12 @@ fn main() {}
         "recursive_json",
     ];
 
-    const KEY_SITES: [&str; 9] = [
+    const KEY_SITES: [&str; 5] = [
         "raw_key",
         "private_map_key",
         "nested_key",
         "ordered_key",
         "omitted_key",
-        "_borrowed_hash",
-        "_owned_hash",
-        "_borrowed_tree",
-        "_owned_tree",
     ];
 
     let owner = tempfile::Builder::new()
@@ -235,15 +279,7 @@ fn main() {}
     }
     let fixes: &[(&[&str], &[&str])] = &[
         (&JSON_FIELDS, &["#[sensitive(Secret)]", "#[not_sensitive]"]),
-        (
-            &KEY_SITES,
-            &[
-                "PublicMapKey",
-                "NotSensitive",
-                "BypassRedaction",
-                "only if its keys and values are public",
-            ],
-        ),
+        (&KEY_SITES, &["PublicMapKey", "public key newtype"]),
     ];
     for &(fields, choices) in fixes {
         for &field in fields {
@@ -269,40 +305,4 @@ fn main() {}
         "unexpected error-level diagnostics:\n{}",
         errors.join("\n")
     );
-}
-
-#[test]
-fn container_level_redactable_options_are_rejected() {
-    let cases = TestCases::new();
-    cases.compile_fail("tests/ui/safety_container_redactable_rejected.rs");
-}
-
-#[test]
-fn mandatory_bounds_are_reported_on_the_derive() {
-    let cases = TestCases::new();
-    cases.pass("tests/ui/safety_mandatory_bounds_ok.rs");
-    cases.compile_fail("tests/ui/safety_mandatory_bounds.rs");
-}
-
-#[test]
-fn anonymous_value_construction_is_unavailable() {
-    let cases = TestCases::new();
-    cases.compile_fail("tests/ui/safety_value_construction.rs");
-    cases.compile_fail("tests/ui/safety_value_no_view.rs");
-    cases.pass("tests/ui/safety_value_fallbacks_ok.rs");
-}
-
-#[test]
-fn the_hidden_derive_channel_refuses_payloads() {
-    let cases = TestCases::new();
-    cases.compile_fail("tests/ui/safety_hidden_channel_construction.rs");
-    cases.pass("tests/ui/safety_hidden_channel_ok.rs");
-}
-
-#[test]
-fn the_bypass_family_is_constructed_by_tuple_syntax() {
-    let cases = TestCases::new();
-    cases.pass("tests/ui/safety_bypass_family_ok.rs");
-    cases.compile_fail("tests/ui/bypass_removed_names_unresolved.rs");
-    cases.compile_fail("tests/ui/bypass_shadowed_names.rs");
 }

@@ -7,8 +7,8 @@ use std::{cell::Cell, collections::BTreeMap, sync::OnceLock};
 use log::{LevelFilter, Log, Metadata, Record};
 use redactable::log::LogRedactedExt;
 use redactable::{
-    BypassJsonRedaction, RedactedValue, Secret, Sensitive, SensitiveDual, SensitiveValue,
-    ToRedacted,
+    BypassJsonRedaction, Redactable, RedactedValue, Secret, Sensitive, SensitiveDual,
+    SensitiveValue,
 };
 use redactable_test_fixtures::{FixtureUser, GenericDualFixture};
 use serde::{Serialize, Serializer, ser::Error as _, ser::SerializeMap};
@@ -60,7 +60,7 @@ fn record_keeps_nested_objects_arrays_and_map_key_policy() {
         ],
         sessions: BTreeMap::from([(RAW_KEY.into(), RAW_TOKEN.into())]),
     };
-    let user: &dyn ToRedacted = &account;
+    let user: &dyn Redactable = &account;
     let roles = BypassJsonRedaction(&["reader", "writer"]);
     let fields = capture(|logger| {
         log::info!(logger: logger,
@@ -68,17 +68,12 @@ fn record_keeps_nested_objects_arrays_and_map_key_policy() {
             "signed in"
         );
     });
-    let expected_key = if cfg!(feature = "mask-map-keys") {
-        "[REDACTED-KEY-0]"
-    } else {
-        RAW_KEY
-    };
     assert_eq!(
         fields,
         json!({
             "user": {
                 "members": [{"name": "Alice", "api_key": "[REDACTED]"}, null],
-                "sessions": {expected_key: "[REDACTED]"}
+                "sessions": "[REDACTED]"
             },
             "roles": ["reader", "writer"]
         })
@@ -90,7 +85,7 @@ fn record_keeps_nested_objects_arrays_and_map_key_policy() {
 fn borrowed_dual_output_can_be_logged_twice_after_one_production() {
     struct Counted(Cell<usize>);
 
-    impl ToRedacted for Counted {
+    impl Redactable for Counted {
         fn to_redacted(&self) -> RedactedValue {
             self.0.set(self.0.get() + 1);
             GenericDualFixture {
@@ -116,7 +111,7 @@ fn borrowed_dual_output_can_be_logged_twice_after_one_production() {
         fields,
         json!({
             "first": expected, "second": expected,
-            "text": {"message": "[REDACTED]"}, "absent": null
+            "text": "[REDACTED]", "absent": null
         })
     );
     assert_eq!(producer.0.get(), 1);
@@ -125,22 +120,26 @@ fn borrowed_dual_output_can_be_logged_twice_after_one_production() {
 
 #[test]
 fn failed_serializer_discards_partial_fields_and_private_error() {
-    #[derive(Clone, SensitiveDual)]
+    #[derive(SensitiveDual)]
     #[error("login {secret}")]
     struct FailingEvent {
         #[sensitive(Secret)]
         secret: String,
+        #[not_sensitive]
+        bad: Bad,
     }
 
-    impl Serialize for FailingEvent {
+    struct Bad(String);
+    impl Serialize for Bad {
         fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
             let mut map = serializer.serialize_map(Some(1))?;
-            map.serialize_entry("partial", &self.secret)?;
+            map.serialize_entry("partial", &self.0)?;
             Err(S::Error::custom(RAW_TOKEN))
         }
     }
 
     let event = FailingEvent {
+        bad: Bad(RAW_TOKEN.into()),
         secret: RAW_TOKEN.into(),
     };
     let fields = capture(|logger| {

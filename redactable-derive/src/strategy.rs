@@ -1,88 +1,21 @@
 //! Parsing of `#[sensitive(...)]` and `#[not_sensitive]` field attributes.
 //!
-//! This module maps attribute syntax to traversal decisions and produces
+//! This module maps attribute syntax to disclosure decisions and produces
 //! structured errors for invalid forms.
 
 use proc_macro2::Span;
 use syn::{Attribute, Error, Meta, Path, Result, spanned::Spanned};
 
-/// Additive code-generation overrides for one derived field.
-#[derive(Clone, Copy, Debug, Default)]
-pub(crate) struct RedactableFieldOptions {
-    /// Suppress inferred formatting bounds for a semantically recursive field.
-    pub(crate) recursive: bool,
-}
-
-/// Parses explicit code-generation overrides for one field.
-///
-/// Stable procedural macros cannot resolve aliases or arbitrary qualified paths
-/// back to the type currently being derived. `#[redactable(recursive)]` is the
-/// explicit contract for those recursive fields; it suppresses only the inferred
-/// formatting bounds for that field and leaves every unannotated field on the precise
-/// default route. The former formatting-route options are rejected with migration
-/// messages: every policy field now formats through one borrowed route.
-pub(crate) fn parse_redactable_field_options(
-    attrs: &[Attribute],
-) -> Result<RedactableFieldOptions> {
-    let mut options = RedactableFieldOptions::default();
-    for attr in attrs {
-        if !attr.path().is_ident("redactable") {
-            continue;
-        }
-        match &attr.meta {
-            Meta::List(list) => {
-                list.parse_nested_meta(|meta| {
-                    if meta.path.is_ident("recursive") {
-                        if options.recursive {
-                            return Err(meta.error("duplicate `recursive` bound override"));
-                        }
-                        options.recursive = true;
-                        Ok(())
-                    } else if meta.path.is_ident("legacy_formatting") {
-                        Err(meta.error(
-                            "`legacy_formatting` was removed; custom leaves implement `redactable::PolicyFormat` and format through the default route, so delete the option",
-                        ))
-                    } else if meta.path.is_ident("generated_formatting") {
-                        Err(meta.error(
-                            "`generated_formatting` was removed; the default route already selects the library formatter, so delete the option",
-                        ))
-                    } else {
-                        Err(meta.error(
-                            "unknown redactable field option; expected `recursive`",
-                        ))
-                    }
-                })?;
-            }
-            Meta::Path(_) | Meta::NameValue(_) => {
-                return Err(Error::new(
-                    attr.span(),
-                    "expected `#[redactable(recursive)]`",
-                ));
-            }
-        }
-    }
-    Ok(options)
-}
-
-/// Field transformation strategy based on `#[sensitive(...)]` attributes.
-///
-/// ## Strategy Mapping
-///
-/// | Attribute              | Strategy              | Behavior                              |
-/// |------------------------|-----------------------|---------------------------------------|
-/// | None                   | `WalkDefault`         | Traverse declared field behavior |
-/// | `#[sensitive(Policy)]` | `Policy(policy_path)` | Apply redaction policy                |
-/// | `#[not_sensitive]`     | `NotSensitive`        | Explicit passthrough (no traversal)      |
 #[derive(Clone, Debug)]
 pub(crate) enum Strategy {
-    /// No annotation: require declared behavior and traverse the field.
+    /// Delegate to the field's diagnostic producer.
     WalkDefault,
     /// `#[sensitive(Policy)]`: apply redaction policy.
     ///
     /// The policy type (e.g., `Secret`, `Token`, `Pii`) determines how
     /// the value is redacted via `RedactionPolicy`.
     Policy(Path),
-    /// `#[not_sensitive]`: explicit passthrough, no traversal or transformation.
+    /// `#[not_sensitive]` approves the selected serializer or formatter.
     NotSensitive,
 }
 
@@ -97,11 +30,8 @@ fn set_strategy(target: &mut Option<Strategy>, next: Strategy, span: Span) -> Re
     Ok(())
 }
 
-/// Rejects field-only sensitivity and code-generation attributes on enum variants.
-///
-/// Sensitivity is a per-field property. A variant-level annotation used to be
-/// silently ignored, which read as "this variant is protected" while redacting
-/// nothing; rejecting it at compile time closes that gap.
+/// Policies apply to individual fields. A variant attribute cannot select
+/// a disclosure decision for its payload.
 pub(crate) fn reject_variant_sensitivity_attrs(attrs: &[Attribute]) -> Result<()> {
     for attr in attrs {
         if attr.path().is_ident("sensitive") {
@@ -116,12 +46,6 @@ pub(crate) fn reject_variant_sensitivity_attrs(attrs: &[Attribute]) -> Result<()
                 attr.span(),
                 "`#[not_sensitive]` is not supported on enum variants; \
                  annotate the variant's fields instead",
-            ));
-        }
-        if attr.path().is_ident("redactable") {
-            return Err(Error::new(
-                attr.span(),
-                "`#[redactable(...)]` is not supported on enum variants; annotate the specific field",
             ));
         }
     }

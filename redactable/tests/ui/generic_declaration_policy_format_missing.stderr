@@ -1,18 +1,11 @@
-error[E0277]: `T` cannot be formatted by reference under a redaction policy
- --> tests/ui/generic_declaration_policy_format_missing.rs:2:10
+error[E0277]: policy `redactable::Email` cannot be applied directly to `T`
+ --> tests/ui/generic_declaration_policy_format_missing.rs:4:34
   |
-2 | #[derive(SensitiveDisplay)]
-  |          ^^^^^^^^^^^^^^^^ this policy field has no borrowed formatting support
-3 | #[error("{value}")]
-  |          ------- required by this formatting parameter
+4 | struct Envelope<T> { #[sensitive(redactable::Email)] value:T }
+  |                                  ^^^^^^^^^^^^^^^^^ the trait `RedactionPolicy<T>` is not implemented for `redactable::Email`
   |
-  = note: text policies format `String`, `Cow<str>`, `&str`, `serde_json::Value`, `SensitiveValue<T, P>`, and supported containers of these
-  = note: for a generic field, declare `T: PolicyDisplay<P>` for `{}` or `T: PolicyDebug<P>` for `{:?}`
-  = note: for a custom leaf type, implement `redactable::PolicyFormat`
-  = note: required for `SecretPolicyKind` to implement `redactable::__private::PolicyKindDisplayFormatting<Secret, T>`
-  = note: required for `T` to implement `PolicyDisplay<Secret>`
-  = note: required for `redactable::__private::PolicyFormattingRef<'_, Secret, T>` to implement `std::fmt::Display`
-help: consider further restricting type parameter `T` with trait `PolicyFormat`
+  = note: for partial disclosure in a container, put the policy on the element, such as Option<EmailAddress> or Vec<SensitiveValue<String, Email>>
+help: consider introducing a `where` clause, but there might be an alternative better way to express this requirement
   |
-4 | struct Envelope<T: PolicyField<Secret> + redactable::PolicyFormat<redactable::Secret>> { #[sensitive(Secret)] value: T }
-  |                                        ++++++++++++++++++++++++++++++++++++++++++++++
+4 | struct Envelope<T> where redactable::Email: RedactionPolicy<T> { #[sensitive(redactable::Email)] value:T }
+  |                    +++++++++++++++++++++++++++++++++++++++++++

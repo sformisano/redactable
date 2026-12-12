@@ -1,0 +1,17 @@
+error[E0599]: no method named `redact` found for struct `Checked` in the current scope
+ --> tests/ui/projection_newtype_rejected.rs:4:29
+  |
+2 | struct Checked(#[sensitive(redactable::Secret)] u64);
+  | -------------- method `redact` not found for this struct
+3 | fn main() {
+4 |     let _ = Checked(129900).redact();
+  |                             ^^^^^^
+  |
+  = help: items from traits can only be used if the trait is implemented and in scope
+  = note: the following trait defines an item `redact`, perhaps you need to implement it:
+          candidate #1: `RedactionPolicy`
+help: there is a method `to_redacted` with a similar name
+  |
+4 -     let _ = Checked(129900).redact();
+4 +     let _ = Checked(129900).to_redacted();
+  |

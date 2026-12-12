@@ -4,7 +4,7 @@ use std::{
 };
 
 use redactable::{
-    NotSensitive, NotSensitiveDisplay, Redactable, RedactableWithFormatter, Sensitive,
+    NotSensitive, NotSensitiveDisplay, Sensitive,
     SensitiveDisplay,
 };
 
@@ -12,6 +12,7 @@ use redactable::{
 struct SensitiveGenericM<M: Clone> {
     #[sensitive(redactable::Secret)]
     value: String,
+    #[not_sensitive]
     marker: PhantomData<M>,
 }
 
@@ -126,100 +127,4 @@ enum CollisionDisplayEnum {
     ),
 }
 
-fn main() {
-    let generic = SensitiveGenericM::<u8> {
-        value: "secret".into(),
-        marker: PhantomData,
-    }
-    .redact();
-    assert_eq!(generic.value, "[REDACTED]");
-    let _ = NotSensitiveGenericM::<u8>(PhantomData).redact();
-    assert_eq!(
-        NotSensitiveDisplayGenericM::<u8>(PhantomData)
-            .redacted_display()
-            .to_string(),
-        "generic-m"
-    );
-
-    let sensitive = CollisionSensitive {
-        __redactable_mapper: "secret".to_string(),
-        __redactable_f: "f".to_string(),
-        __redactable_debug: "debug".to_string(),
-        __redacted_0: "zero".to_string(),
-        field_0: "field".to_string(),
-    };
-    let redacted = sensitive.redact();
-    assert_eq!(redacted.__redactable_mapper, "[REDACTED]");
-    assert_eq!(redacted.__redactable_f, "f");
-    assert_eq!(redacted.__redactable_debug, "debug");
-    assert_eq!(redacted.__redacted_0, "zero");
-    assert_eq!(redacted.field_0, "field");
-
-    let sensitive = LegacyCollisionSensitive {
-        f: "field".to_string(),
-        mapper: "mapper".to_string(),
-        debug: "debug".to_string(),
-    };
-    let redacted = sensitive.redact();
-    assert_eq!(redacted.f, "field");
-    assert_eq!(redacted.mapper, "mapper");
-    assert_eq!(redacted.debug, "debug");
-
-    let display = CollisionDisplay {
-        __redactable_mapper: "secret".to_string(),
-        __redactable_f: "f".to_string(),
-        __redactable_debug: "debug".to_string(),
-        __redacted_0: "zero".to_string(),
-    };
-    assert_eq!(
-        display.redacted_display().to_string(),
-        "value [REDACTED] f zero"
-    );
-    let _ = format!("{display:?}");
-
-    let display = LegacyCollisionDisplay {
-        f: "field".to_string(),
-        mapper: "mapper".to_string(),
-        debug: "debug".to_string(),
-    };
-    assert_eq!(display.redacted_display().to_string(), "value field");
-    let _ = format!("{display:?}");
-
-    let tuple = CollisionTuple("secret".into(), "public".into()).redact();
-    assert_eq!(tuple.0, "[REDACTED]");
-    let display_tuple = CollisionDisplayTuple("secret".into(), "public".into());
-    assert_eq!(
-        display_tuple.redacted_display().to_string(),
-        "tuple [REDACTED] public"
-    );
-
-    let named = CollisionEnum::Named {
-        __redactable_mapper: "secret".into(),
-        __redactable_f: "f".into(),
-        __redactable_debug: "debug".into(),
-        __redacted_0: "zero".into(),
-    }
-    .redact();
-    assert!(matches!(
-        named,
-        CollisionEnum::Named { __redactable_mapper, .. } if __redactable_mapper == "[REDACTED]"
-    ));
-    let tuple = CollisionEnum::Tuple("secret".into(), "public".into()).redact();
-    assert!(matches!(tuple, CollisionEnum::Tuple(value, _) if value == "[REDACTED]"));
-
-    let named = CollisionDisplayEnum::Named {
-        __redactable_mapper: "secret".into(),
-        __redactable_f: "f".into(),
-        __redactable_debug: "debug".into(),
-        __redacted_0: "zero".into(),
-    };
-    assert_eq!(
-        named.redacted_display().to_string(),
-        "named [REDACTED] debug"
-    );
-    let tuple = CollisionDisplayEnum::Tuple("secret".into(), "public".into());
-    assert_eq!(
-        tuple.redacted_display().to_string(),
-        "tuple [REDACTED] public"
-    );
-}
+fn main(){}

@@ -1,4 +1,4 @@
-use redactable::{Redactable, RedactableWithFormatter, Sensitive, SensitiveDisplay};
+use redactable::{Redactable, Sensitive, SensitiveDisplay};
 
 #[derive(Clone, serde::Serialize, Sensitive)]
 enum EmptySensitive {}
@@ -8,7 +8,7 @@ enum EmptyDisplay {}
 
 fn assert_sensitive<T: Redactable + core::fmt::Debug>() {}
 
-fn assert_display<T: RedactableWithFormatter + core::fmt::Debug>() {}
+fn assert_display<T: Redactable + core::fmt::Debug>() {}
 
 fn main() {
     assert_sensitive::<EmptySensitive>();

@@ -1,9 +1,8 @@
 use std::fmt::{Debug, Display, Formatter, Result as FmtResult};
 
 use redactable::{
-    __private::DeclaredFormatting, Pii, Redactable, RedactableMapper, RedactableWithFormatter,
-    RedactableWithMapper, RedactedValue, Secret, Sensitive, SensitiveDisplay, SensitiveDual,
-    ToRedacted, BypassDisplayRedaction,
+    BypassDisplayRedaction, Pii, RedactedValue, Secret, Sensitive, SensitiveDisplay, SensitiveDual,
+    Redactable,
 };
 use serde::{Serialize, Serializer};
 
@@ -30,60 +29,49 @@ impl Display for ForeignPublic {
 // Nominal private state follows Axis's
 // crates/framework/internal/domain/contracts/src/aggregate/entity_id.rs,
 // revision 14417ae77286e45a7d4dbbd8e674a9a6cc091397.
-// The manual companion declares formatting without exposing field types.
+// The producer exposes the selected label without changing wire state.
 #[derive(Clone)]
 pub struct AccountId {
     raw: String,
-    redacted: bool,
 }
 
 impl AccountId {
     pub fn new(raw: &str) -> Self {
         Self {
             raw: raw.to_owned(),
-            redacted: false,
         }
     }
 }
 
-impl RedactableWithMapper for AccountId {
-    fn redact_with<M: RedactableMapper>(mut self, _: &M) -> Self {
-        self.redacted = true;
-        self
+impl Redactable for AccountId {
+    fn to_redacted(&self) -> RedactedValue {
+        struct AccountLabel;
+        impl redactable::RedactionPolicy<()> for AccountLabel {
+            fn redact(_: &()) -> std::borrow::Cow<'_, str> {
+                "<redacted-aggregate-id>".into()
+            }
+        }
+        redactable::SensitiveValue::<(), AccountLabel>::from(()).to_redacted()
     }
 }
-
-impl Redactable for AccountId {}
-
-impl RedactableWithFormatter for AccountId {
-    fn fmt_redacted(&self, f: &mut Formatter<'_>) -> FmtResult {
-        f.write_str("<redacted-aggregate-id>")
-    }
-}
-
-impl DeclaredFormatting for AccountId {}
 
 impl Debug for AccountId {
     fn fmt(&self, f: &mut Formatter<'_>) -> FmtResult {
         f.debug_tuple("AggregateId")
-            .field(&self.redacted_display())
+            .field(&self.redact_as_string())
             .finish()
     }
 }
 
 impl Serialize for AccountId {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        if self.redacted {
-            serializer.collect_str(&self.redacted_display())
-        } else {
-            serializer.serialize_str(&self.raw)
-        }
+        serializer.serialize_str(&self.raw)
     }
 }
 
-// Deliberately has no ToRedacted: the ordinary field route is structural.
+// The nominal ID owns its diagnostic representation and its wire format.
 #[derive(Clone, Serialize, Sensitive)]
-pub struct StructuralInput {
+pub struct AccountInput {
     pub account_id: AccountId,
     #[sensitive(Secret)]
     pub owner_name: String,
@@ -119,28 +107,19 @@ pub struct DualOutput {
     pub approved: bool,
 }
 
-pub struct DivergentOutput;
+pub struct ManualOutput;
 
-impl RedactableWithFormatter for DivergentOutput {
-    fn fmt_redacted(&self, f: &mut Formatter<'_>) -> FmtResult {
-        f.write_str("FORMATTER")
-    }
-}
-
-impl ToRedacted for DivergentOutput {
+impl Redactable for ManualOutput {
     fn to_redacted(&self) -> RedactedValue {
         BypassDisplayRedaction("SELECTED".to_owned()).to_redacted()
     }
 }
 
-// Axis's ChangeOwnerNameOutput structurally uses Pii but logs a full mask.
+// Axis's ChangeOwnerNameOutput uses Pii but logs a full mask.
 // Source: crates/reference/library/application/src/use_cases/account_profile_management/change_owner_name.rs
 // at revision 14417ae77286e45a7d4dbbd8e674a9a6cc091397.
 //
-// A derived type owns its sink value (D1), so the full mask is a dedicated log
-// view (D11) rather than a handwritten producer on the output itself. The
-// output keeps its structural `Pii` policy; the view selects `Secret`, whose
-// string redaction is the exact `"[REDACTED]"` full mask.
+// The log audience gets a separate view that hides the entire owner name.
 #[derive(Clone, Serialize, Sensitive)]
 pub struct FullMaskOutput {
     pub account_id: AccountId,

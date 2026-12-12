@@ -1,254 +1,83 @@
-//! Standard redaction policies: marker types and their implementations.
-//!
-//! This module provides:
-//!
-//! - **Marker types**: Zero-sized types like `Pii`, `Token`, `Email` that identify
-//!   what kind of sensitive data a field contains.
-//!
-//! - **The trait**: [`RedactionPolicy`] associates marker types with their concrete
-//!   redaction strategies.
-//!
-//! - **Built-in implementations**: Each marker type has a default `RedactionPolicy`
-//!   implementation that defines how values should be redacted.
-//!
-//! # Custom Policies
-//!
-//! You can define your own policy markers:
-//!
-//! ```rust
-//! use redactable::{RedactionPolicy, TextPolicyKind, TextRedactionPolicy};
-//!
-//! #[derive(Clone, Copy)]
-//! struct MyCustomPolicy;
-//!
-//! impl RedactionPolicy for MyCustomPolicy {
-//!     type Kind = TextPolicyKind;
-//!
-//!     fn policy() -> TextRedactionPolicy {
-//!         TextRedactionPolicy::keep_last(2)
-//!     }
-//! }
-//! ```
+//! A policy selects the text a single field may disclose.
+use super::text::{REDACTED_PLACEHOLDER, TextRedactionPolicy};
+use std::borrow::Cow;
 
-use super::text::TextRedactionPolicy;
-
-// =============================================================================
-// RedactionPolicy trait
-// =============================================================================
-
-mod kind_sealed {
-    pub trait Sealed {}
-}
-
-mod recursive_kind_sealed {
-    pub trait Sealed {}
-}
-
-/// Structural behavior selected by a [`RedactionPolicy`] implementation.
+/// Decide what may be shown for one borrowed input.
 ///
-/// This trait is sealed. Policy authors choose one of the exported kind marker
-/// types instead of defining new structural traversal behavior.
-pub trait PolicyKind: kind_sealed::Sealed {}
-
-/// Standard text-policy behavior.
-///
-/// This kind applies the policy recursively to supported string leaves and is
-/// the correct choice for custom text policies.
-#[derive(Clone, Copy, Debug)]
-pub struct TextPolicyKind;
-
-impl kind_sealed::Sealed for TextPolicyKind {}
-impl PolicyKind for TextPolicyKind {}
-impl recursive_kind_sealed::Sealed for TextPolicyKind {}
-
-/// Full-secret behavior, including scalar leaves inside supported containers.
-#[derive(Clone, Copy, Debug)]
-pub struct SecretPolicyKind;
-
-impl kind_sealed::Sealed for SecretPolicyKind {}
-impl PolicyKind for SecretPolicyKind {}
-impl recursive_kind_sealed::Sealed for SecretPolicyKind {}
-
-/// Policy kinds permitted to use recursive formatting and traversal.
-///
-/// This sealed capability is implemented by [`TextPolicyKind`] and
-/// [`SecretPolicyKind`]. It intentionally excludes [`IpAddressPolicyKind`],
-/// whose fail-closed traversal is structurally distinct. Custom policies use
-/// one of the supported exported kind markers rather than implementing this
-/// trait.
+/// Return a fixed or borrowed string when possible. A policy is trusted to protect its entire input.
+/// For structured output, implement `Redactable` on a local type instead.
 #[diagnostic::on_unimplemented(
-    message = "`{Self}` cannot use recursive policy traversal",
-    note = "use `apply_policy` or `apply_policy_ref` for kind-aware dispatch; inside IP containers wrap typed values in `SensitiveValue<T, IpAddress>`"
+    message = "policy `{Self}` cannot be applied directly to `{T}`",
+    note = "for partial disclosure in a container, put the policy on the element, such as Option<EmailAddress> or Vec<SensitiveValue<String, Email>>"
 )]
-pub trait RecursivePolicyKind: PolicyKind + recursive_kind_sealed::Sealed {}
-
-impl RecursivePolicyKind for TextPolicyKind {}
-impl RecursivePolicyKind for SecretPolicyKind {}
-
-/// IP-aware structural behavior.
-///
-/// The built-in policy accepts typed IP values only as bare annotated fields.
-/// Recursive containers support text leaves and `SensitiveValue` wrappers;
-/// raw typed IP leaves inside containers fail closed.
-#[derive(Clone, Copy, Debug)]
-pub struct IpAddressPolicyKind;
-
-impl kind_sealed::Sealed for IpAddressPolicyKind {}
-impl PolicyKind for IpAddressPolicyKind {}
-
-/// Associates a policy marker type with a concrete string redaction policy.
-///
-/// The policy is defined per marker type and is independent of runtime context.
-pub trait RedactionPolicy {
-    /// Selects the structural field behavior for this policy.
-    ///
-    /// Custom string policies should use [`TextPolicyKind`].
-    type Kind: PolicyKind;
-
-    /// Returns the policy for this marker type.
-    fn policy() -> TextRedactionPolicy;
+pub trait RedactionPolicy<T: ?Sized> {
+    /// Return the approved diagnostic string.
+    #[must_use]
+    fn redact(value: &T) -> Cow<'_, str>;
 }
 
-// =============================================================================
-// Marker types and their policy implementations
-// =============================================================================
-
-/// Generic secret policy: complete redaction for strings, default value for scalars.
-///
-/// Use this for sensitive data that doesn't fit a specific category (Token, Email, etc.).
-///
-/// - Strings redact to `"[REDACTED]"`
-/// - Integers and floats redact to `0`
-/// - Booleans redact to `false`
-/// - Characters redact to `'*'`
+/// Hide the whole field, including presence, length, keys and variants.
 #[derive(Clone, Copy)]
 pub struct Secret;
 
-impl RedactionPolicy for Secret {
-    type Kind = SecretPolicyKind;
-
-    fn policy() -> TextRedactionPolicy {
-        TextRedactionPolicy::default_full()
+impl<T: ?Sized> RedactionPolicy<T> for Secret {
+    fn redact(_: &T) -> Cow<'_, str> {
+        Cow::Borrowed(REDACTED_PLACEHOLDER)
     }
 }
 
-/// Policy marker for blockchain addresses (e.g., Ethereum, Bitcoin).
-///
-/// Keeps exactly the last 6 characters visible.
-///
-/// ```
-/// use redactable::{BlockchainAddress, RedactionPolicy};
-///
-/// let policy = BlockchainAddress::policy();
-/// assert_eq!(policy.apply_to("0x1234567890abcdef"), "************abcdef");
-/// ```
-#[derive(Clone, Copy)]
-pub struct BlockchainAddress;
+macro_rules! text_policy {
+    ($(#[$attr:meta])* $policy:ident, $config:expr) => {
+        $(#[$attr])*
+        #[derive(Clone, Copy)]
+        pub struct $policy;
 
-impl RedactionPolicy for BlockchainAddress {
-    type Kind = TextPolicyKind;
+        impl $policy {
+            /// The text masking configuration for this policy.
+            #[must_use]
+            pub fn policy() -> TextRedactionPolicy { $config }
+        }
 
-    fn policy() -> TextRedactionPolicy {
-        TextRedactionPolicy::keep_last(6)
-    }
+        impl RedactionPolicy<str> for $policy {
+            fn redact(value: &str) -> Cow<'_, str> { Cow::Owned(Self::policy().apply_to(value)) }
+        }
+        impl RedactionPolicy<String> for $policy {
+            fn redact(value: &String) -> Cow<'_, str> { Self::redact(value.as_str()) }
+        }
+        impl RedactionPolicy<&str> for $policy {
+            fn redact<'a>(value: &'a &str) -> Cow<'a, str> { Self::redact(*value) }
+        }
+        impl RedactionPolicy<Cow<'_, str>> for $policy {
+            fn redact<'a>(value: &'a Cow<'_, str>) -> Cow<'a, str> { Self::redact(value.as_ref()) }
+        }
+    };
 }
 
-/// Policy marker for credit card numbers or PANs.
-///
-/// Keeps the last 4 digits visible (e.g., `"4111111111111111"` → `"************1111"`).
-#[derive(Clone, Copy)]
-pub struct CreditCard;
-
-impl RedactionPolicy for CreditCard {
-    type Kind = TextPolicyKind;
-
-    fn policy() -> TextRedactionPolicy {
-        TextRedactionPolicy::keep_last(4)
-    }
-}
-
-/// Policy marker for email addresses.
-///
-/// Keeps the first 2 characters of the local part and the full domain
-/// (e.g., `"alice@example.com"` → `"al***@example.com"`).
-#[derive(Clone, Copy)]
-pub struct Email;
-
-impl RedactionPolicy for Email {
-    type Kind = TextPolicyKind;
-
-    fn policy() -> TextRedactionPolicy {
-        TextRedactionPolicy::email_local(2)
-    }
-}
-
-/// Policy marker for IP addresses.
-///
-/// Typed IPv4 values keep the last octet (e.g., `"192.168.1.100"` →
-/// `"0.0.0.100"`); typed IPv6 values keep the last 16-bit segment. Text fields
-/// use the policy's separate keep-last-4 masking behavior.
-#[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd)]
-pub struct IpAddress;
-
-impl RedactionPolicy for IpAddress {
-    type Kind = IpAddressPolicyKind;
-
-    fn policy() -> TextRedactionPolicy {
-        TextRedactionPolicy::keep_last(4)
-    }
-}
-
-/// Policy marker for phone numbers.
-///
-/// Keeps the last 4 digits visible (e.g., `"+1-555-123-4567"` → `"***********4567"`).
-#[derive(Clone, Copy)]
-pub struct PhoneNumber;
-
-impl RedactionPolicy for PhoneNumber {
-    type Kind = TextPolicyKind;
-
-    fn policy() -> TextRedactionPolicy {
-        TextRedactionPolicy::keep_last(4)
-    }
-}
-
-/// Policy marker for personally identifiable information.
-///
-/// Keeps the last 2 characters visible (e.g., `"John Doe"` → `"******oe"`).
-/// Values of 2 characters or fewer are fully masked: keep policies fail
-/// closed rather than revealing values shorter than the keep window.
-#[derive(Clone, Copy)]
-pub struct Pii;
-
-impl RedactionPolicy for Pii {
-    type Kind = TextPolicyKind;
-
-    fn policy() -> TextRedactionPolicy {
-        TextRedactionPolicy::keep_last(2)
-    }
-}
-
-/// Policy marker for authentication tokens and API keys.
-///
-/// Keeps the last 4 characters visible (e.g., `"sk_live_abc123def456"` → `"****************f456"`).
-#[derive(Clone, Copy)]
-pub struct Token;
-
-impl RedactionPolicy for Token {
-    type Kind = TextPolicyKind;
-
-    fn policy() -> TextRedactionPolicy {
-        TextRedactionPolicy::keep_last(4)
-    }
-}
-
-// =============================================================================
-// Tests
-// =============================================================================
-
+text_policy!(
+    /// Keep up to six trailing characters.
+    BlockchainAddress, TextRedactionPolicy::keep_last(6));
+text_policy!(
+    /// Keep up to four trailing characters.
+    CreditCard, TextRedactionPolicy::keep_last(4));
+text_policy!(
+    /// Preserve the domain and up to two leading local characters.
+    Email, TextRedactionPolicy::email_local(2));
+text_policy!(
+    /// Keep the last four characters of text. Enable `ip-address` for typed addresses.
+    #[derive(Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
+    IpAddress, TextRedactionPolicy::keep_last(4));
+text_policy!(
+    /// Keep up to four trailing characters.
+    PhoneNumber, TextRedactionPolicy::keep_last(4));
+text_policy!(
+    /// Keep up to two trailing characters.
+    Pii, TextRedactionPolicy::keep_last(2));
+text_policy!(
+    /// Keep up to four trailing characters.
+    Token, TextRedactionPolicy::keep_last(4));
 #[cfg(test)]
 mod tests {
-    use super::{BlockchainAddress, CreditCard, Email, PhoneNumber, Pii, RedactionPolicy, Token};
+    use super::{BlockchainAddress, CreditCard, Email, PhoneNumber, Pii, Token};
 
     #[test]
     fn builtin_policies_use_expected_defaults() {

@@ -1,0 +1,1 @@
+{"public_kind":"snapshot","secret":"snapshot-live-canary","amount":42,"nested":{"secret":"snapshot-nested-canary","public_kind":"nested-snapshot"}}

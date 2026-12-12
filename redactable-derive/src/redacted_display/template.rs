@@ -132,7 +132,7 @@ pub(super) fn parse_placeholders(template: &LitStr) -> Result<Vec<Placeholder>> 
                 let mut parts = inside.splitn(2, ':');
                 let arg_part = parts.next().unwrap_or("").trim();
                 let spec_part = parts.next().unwrap_or("");
-                let mode = validate_format_spec(spec_part, template.span())?;
+                validate_format_spec(spec_part, template.span())?;
                 let key = if arg_part.is_empty() {
                     let index = implicit_index;
                     implicit_index += 1;
@@ -147,7 +147,6 @@ pub(super) fn parse_placeholders(template: &LitStr) -> Result<Vec<Placeholder>> 
                 };
                 placeholders.push(Placeholder {
                     key,
-                    mode,
                     span: template.span(),
                 });
             }

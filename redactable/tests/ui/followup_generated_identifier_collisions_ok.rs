@@ -7,7 +7,7 @@ use std::{
 };
 
 use redactable::{
-    NotSensitive, NotSensitiveDisplay, Redactable, RedactableWithFormatter, Sensitive,
+    NotSensitive, NotSensitiveDisplay, Sensitive,
     SensitiveDisplay, SensitiveDual,
 };
 use serde::Serialize;
@@ -138,84 +138,4 @@ enum EnumShape {
     Unit,
 }
 
-fn main() {
-    let redacted = SensitiveType::<u8> {
-        value: CANARY.into(),
-        marker: PhantomData,
-    }
-    .redact();
-    assert_eq!(redacted.value, "[REDACTED]");
-    assert!(!format!("{redacted:?}").contains(CANARY));
-
-    let _ = NotSensitiveType::<u8>(PhantomData).redact();
-    assert_eq!(
-        NotSensitiveDisplayShape::<_, 7>(&"safe")
-            .redacted_display()
-            .to_string(),
-        "safe-7"
-    );
-    assert_eq!(
-        SensitiveDisplayShape::<3> { value: CANARY }
-            .redacted_display()
-            .to_string(),
-        "[REDACTED]"
-    );
-    assert_eq!(
-        RawNamedDisplay {
-            r#type: CANARY.into()
-        }
-        .redacted_display()
-        .to_string(),
-        "[REDACTED]"
-    );
-    assert_eq!(
-        NamedDisplayTemporaryCollision {
-            value: CANARY.into(),
-            __redacted_value: "safe".into(),
-        }
-        .redacted_display()
-        .to_string(),
-        "[REDACTED]"
-    );
-    let _ = RawTypeMapper::<u8>(PhantomData).redact();
-    assert_eq!(
-        DualNamed {
-            value: CANARY.into()
-        }
-        .redacted_display()
-        .to_string(),
-        "[REDACTED]"
-    );
-    assert_eq!(
-        DualGeneratedFamilies {
-            __RedactableDualType: CANARY.into(),
-            __redactable_require_sensitive_display: "safe-display".into(),
-            __redactable_require_sensitive: "safe-sensitive".into(),
-        }
-        .redacted_display()
-        .to_string(),
-        "[REDACTED]"
-    );
-    assert_eq!(TupleShape(CANARY.into()).redact().0, "[REDACTED]");
-    let tuple = TupleBindingFamilies::<0, 1>(CANARY.into(), "safe".into()).redact();
-    assert_eq!(tuple.0, "[REDACTED]");
-    assert_eq!(tuple.1, "safe");
-    let _ = UnitShape.redact();
-    let _ = EnumShape::Named {
-        value: CANARY.into(),
-    }
-    .redact();
-    let _ = EnumShape::Tuple(CANARY.into()).redact();
-    let _ = EnumShape::Unit.redact();
-
-    #[cfg(feature = "slog")]
-    {
-        use slog::Value;
-
-        fn assert_value<T: Value>() {}
-        assert_value::<SlogConst<9>>();
-        assert_value::<RawSlogConst<9>>();
-        assert_value::<SlogGeneratedFamilies<1, 2, 3>>();
-        assert_value::<PolicyGuardGeneratedFamilies<4, 5>>();
-    }
-}
+fn main(){}

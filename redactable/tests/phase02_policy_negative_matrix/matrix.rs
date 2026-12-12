@@ -7,12 +7,11 @@ use std::{
 use tempfile::{Builder, TempDir};
 
 pub(crate) const EXPECTED_NEGATIVE_CELLS: usize = 950;
-pub(crate) const EXPECTED_GRID_FINGERPRINT: u64 = 0x365bdd353ad1febf;
+pub(crate) const EXPECTED_GRID_FINGERPRINT: u64 = 0xe48089fcb283f0a1;
 const EXPECTED_POSITIVE_CONTROLS: usize = 8;
 const EXPECTED_POSITIVE_FINGERPRINT: u64 = 0xa393_7d01_0e4c_a5c1;
-// The four structural custom-policy controls explicitly declare IP keys public.
-// Their display-only counterparts exercise the borrowed formatter with raw IP keys.
-const EXPECTED_POSITIVE_SOURCE_FINGERPRINT: u64 = 0xd99f_cae5_4cc6_b144;
+// Custom policies accept exactly the two reviewed map types, independently of spelling.
+const EXPECTED_POSITIVE_SOURCE_FINGERPRINT: u64 = 0x0043_d357_09d6_4158;
 
 pub(crate) const REQUIRED_POSITIVE_CONTROLS: &[(&str, &str, &str)] = &[
     (
@@ -190,13 +189,13 @@ fn push_reject(
         ));
     } else {
         source.push_str(&format!(
-            "#[derive(Clone, Sensitive, serde::Serialize)]\nstruct {name} {{ #[sensitive({policy})] #[serde(skip)] value: {field_type} }}\n"
+            "#[derive(Sensitive)]\nstruct {name} {{ #[sensitive({policy})] value: {field_type} }}\n"
         ));
     }
 }
 
 pub(crate) fn negative_source() -> (String, Vec<MatrixCell>) {
-    let mut source = r#"use safe::{IpAddress, Redactable, RedactableWithFormatter, Token, Sensitive, SensitiveDisplay};
+    let mut source = r#"use safe::{IpAddress, Redactable, Token, Sensitive, SensitiveDisplay};
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)] struct NegativeCustomMapKey(String);
 type NegativeNestedTextKeyMap = Option<std::collections::HashMap<String, String>>;
 macro_rules! grouped_sensitive {
@@ -250,9 +249,9 @@ macro_rules! grouped_display {
             push_reject(
                 &mut source,
                 &mut cells,
-                &format!("Secret{name}{derive}"),
+                &format!("Token{name}{derive}"),
                 ty,
-                "safe::Secret",
+                "safe::Token",
                 display,
             );
         }
@@ -376,64 +375,51 @@ macro_rules! grouped_display {
 }
 
 fn push_generic_policy_rejections(source: &mut String, cells: &mut Vec<MatrixCell>) {
-    source.push_str(
-        "#[derive(Clone, Sensitive, serde::Serialize)] struct GenericHashPolicy<P: safe::RedactionPolicy> where std::collections::HashMap<std::net::IpAddr, String>: safe::__private::PolicyField<P> { #[sensitive(P)] #[serde(skip)] value: std::collections::HashMap<std::net::IpAddr, String>, marker: std::marker::PhantomData<P> }\n",
-    );
-    source.push_str(
-        "#[derive(SensitiveDisplay)] #[error(\"{value:?}\")] struct GenericHashPolicyDisplay<P: safe::RedactionPolicy> where std::collections::HashMap<std::net::IpAddr, String>: safe::PolicyDebug<P> { #[sensitive(P)] value: std::collections::HashMap<std::net::IpAddr, String>, marker: std::marker::PhantomData<P> }\n",
-    );
-    source.push_str(
-        "#[derive(Clone, Sensitive, serde::Serialize)] struct GenericTreePolicy<P: safe::RedactionPolicy> where std::collections::BTreeMap<std::net::IpAddr, String>: safe::__private::PolicyField<P> { #[sensitive(P)] #[serde(skip)] value: std::collections::BTreeMap<std::net::IpAddr, String>, marker: std::marker::PhantomData<P> }\n",
-    );
-    source.push_str(
-        "#[derive(SensitiveDisplay)] #[error(\"{value:?}\")] struct GenericTreePolicyDisplay<P: safe::RedactionPolicy> where std::collections::BTreeMap<std::net::IpAddr, String>: safe::PolicyDebug<P> { #[sensitive(P)] value: std::collections::BTreeMap<std::net::IpAddr, String>, marker: std::marker::PhantomData<P> }\n",
-    );
-    source.push_str(
-        "#[derive(Clone, Sensitive, serde::Serialize)] struct GenericHashKey<K> where std::collections::HashMap<K, String>: safe::__private::PolicyField<safe::IpAddress> { #[sensitive(safe::IpAddress)] #[serde(skip)] value: std::collections::HashMap<K, String> }\n",
-    );
-    source.push_str(
-        "#[derive(SensitiveDisplay)] #[error(\"{value:?}\")] struct GenericHashKeyDisplay<K> where std::collections::HashMap<K, String>: safe::PolicyDebug<safe::IpAddress> { #[sensitive(safe::IpAddress)] value: std::collections::HashMap<K, String> }\n",
-    );
-    source.push_str(
-        "#[derive(Clone, Sensitive, serde::Serialize)] struct GenericTreeKey<K> where std::collections::BTreeMap<K, String>: safe::__private::PolicyField<safe::IpAddress> { #[sensitive(safe::IpAddress)] #[serde(skip)] value: std::collections::BTreeMap<K, String> }\n",
-    );
-    source.push_str(
-        "#[derive(SensitiveDisplay)] #[error(\"{value:?}\")] struct GenericTreeKeyDisplay<K> where std::collections::BTreeMap<K, String>: safe::PolicyDebug<safe::IpAddress> { #[sensitive(safe::IpAddress)] value: std::collections::BTreeMap<K, String> }\n",
-    );
-
+    for (prefix, collection) in [("Hash", "HashMap"), ("Tree", "BTreeMap")] {
+        for (suffix, derive) in [
+            ("", "#[derive(Sensitive)]"),
+            (
+                "Display",
+                r#"#[derive(SensitiveDisplay)] #[error("{value:?}")]"#,
+            ),
+        ] {
+            source.push_str(&format!("{derive} struct Generic{prefix}Policy{suffix}<P:safe::RedactionPolicy<std::collections::{collection}<std::net::IpAddr,String>>> {{ #[sensitive(P)] value: std::collections::{collection}<std::net::IpAddr,String>, #[sensitive(safe::Secret)] marker:std::marker::PhantomData<P> }}\n"));
+            source.push_str(&format!("{derive} struct Generic{prefix}Key{suffix}<K> where safe::IpAddress:safe::RedactionPolicy<std::collections::{collection}<K,String>> {{ #[sensitive(safe::IpAddress)] value:std::collections::{collection}<K,String> }}\n"));
+        }
+    }
     source.push_str("fn generic_rejections() {\n");
     for (id, exercise) in [
         (
             "GenericHashPolicyUse",
-            "let _ = GenericHashPolicy::<safe::IpAddress> { value: std::collections::HashMap::new(), marker: std::marker::PhantomData }.redact();",
+            "let _ = GenericHashPolicy::<safe::IpAddress> { value: std::collections::HashMap::new(), marker: std::marker::PhantomData }.to_redacted();",
         ),
         (
             "GenericHashPolicyDisplayUse",
-            "let _ = GenericHashPolicyDisplay::<safe::IpAddress> { value: std::collections::HashMap::new(), marker: std::marker::PhantomData }.redacted_display();",
+            "let _ = GenericHashPolicyDisplay::<safe::IpAddress> { value: std::collections::HashMap::new(), marker: std::marker::PhantomData }.redact_as_string();",
         ),
         (
             "GenericTreePolicyUse",
-            "let _ = GenericTreePolicy::<safe::IpAddress> { value: std::collections::BTreeMap::new(), marker: std::marker::PhantomData }.redact();",
+            "let _ = GenericTreePolicy::<safe::IpAddress> { value: std::collections::BTreeMap::new(), marker: std::marker::PhantomData }.to_redacted();",
         ),
         (
             "GenericTreePolicyDisplayUse",
-            "let _ = GenericTreePolicyDisplay::<safe::IpAddress> { value: std::collections::BTreeMap::new(), marker: std::marker::PhantomData }.redacted_display();",
+            "let _ = GenericTreePolicyDisplay::<safe::IpAddress> { value: std::collections::BTreeMap::new(), marker: std::marker::PhantomData }.redact_as_string();",
         ),
         (
             "GenericHashKeyUse",
-            "let _ = GenericHashKey::<std::net::IpAddr> { value: std::collections::HashMap::new() }.redact();",
+            "let _ = GenericHashKey::<std::net::IpAddr> { value: std::collections::HashMap::new() }.to_redacted();",
         ),
         (
             "GenericHashKeyDisplayUse",
-            "let _ = GenericHashKeyDisplay::<std::net::IpAddr> { value: std::collections::HashMap::new() }.redacted_display();",
+            "let _ = GenericHashKeyDisplay::<std::net::IpAddr> { value: std::collections::HashMap::new() }.redact_as_string();",
         ),
         (
             "GenericTreeKeyUse",
-            "let _ = GenericTreeKey::<std::net::IpAddr> { value: std::collections::BTreeMap::new() }.redact();",
+            "let _ = GenericTreeKey::<std::net::IpAddr> { value: std::collections::BTreeMap::new() }.to_redacted();",
         ),
         (
             "GenericTreeKeyDisplayUse",
-            "let _ = GenericTreeKeyDisplay::<std::net::IpAddr> { value: std::collections::BTreeMap::new() }.redacted_display();",
+            "let _ = GenericTreeKeyDisplay::<std::net::IpAddr> { value: std::collections::BTreeMap::new() }.redact_as_string();",
         ),
     ] {
         let line = source.lines().count() + 1;
@@ -450,16 +436,13 @@ fn push_generic_policy_rejections(source: &mut String, cells: &mut Vec<MatrixCel
 }
 
 pub(crate) fn positive_source() -> String {
-    let mut source = "use safe::{IpAddress, Redactable, RedactableWithFormatter, Secret, Sensitive, SensitiveDisplay};\n".to_owned();
+    let mut source =
+        "use safe::{IpAddress, Redactable, Secret, Sensitive, SensitiveDisplay};\n".to_owned();
     for &(identity, scalar) in SCALARS {
         source.push_str(&format!("type Alias{identity} = {scalar};\n"));
         for (family, ty) in recursive_families(&format!("Alias{identity}"), false) {
-            // Standard float elements cannot satisfy set equality and ordering bounds.
-            if matches!(scalar, "f32" | "f64") && matches!(family, "HashSet" | "BTreeSet") {
-                continue;
-            }
             source.push_str(&format!(
-                "#[derive(Clone, Sensitive, serde::Serialize)] struct Secret{identity}{family} {{ #[sensitive(safe::Secret)] #[serde(skip)] value: {ty} }}\n"
+                "#[derive(Sensitive)] struct Secret{identity}{family} {{ #[sensitive(safe::Secret)] value: {ty} }}\n"
             ));
             source.push_str(&format!(
                 "#[derive(SensitiveDisplay)] #[error(\"{{value}} {{value:?}}\")] struct Secret{identity}{family}Display {{ #[sensitive(safe::Secret)] value: {ty} }}\n"
@@ -475,7 +458,7 @@ pub(crate) fn positive_source() -> String {
                 ("Alias", format!("Alias{identity}")),
             ] {
                 source.push_str(&format!(
-                    "#[derive(Clone, Sensitive, serde::Serialize)] struct Secret{identity}{suffix}{path_name} {{ #[sensitive({policy})] #[serde(skip)] value: {ty} }}\n"
+                    "#[derive(Sensitive)] struct Secret{identity}{suffix}{path_name} {{ #[sensitive({policy})] value: {ty} }}\n"
                 ));
                 source.push_str(&format!(
                     "#[derive(SensitiveDisplay)] #[error(\"{{value:?}}\")] struct Secret{identity}{suffix}{path_name}Display {{ #[sensitive({policy})] value: {ty} }}\n"
@@ -490,7 +473,7 @@ pub(crate) fn positive_source() -> String {
             ("Absolute", "::safe::IpAddress"),
         ] {
             source.push_str(&format!(
-                "#[derive(Clone, Sensitive, serde::Serialize)] struct Ip{identity}{path_name} {{ #[sensitive({policy})] #[serde(skip)] value: {ip} }}\n"
+                "#[derive(Sensitive)] struct Ip{identity}{path_name} {{ #[sensitive({policy})] value: {ip} }}\n"
             ));
             source.push_str(&format!(
                 "#[derive(SensitiveDisplay)] #[error(\"{{value:?}}\")] struct Ip{identity}{path_name}Display {{ #[sensitive({policy})] value: {ip} }}\n"
@@ -500,76 +483,63 @@ pub(crate) fn positive_source() -> String {
     source.push_str(
         r#"
 mod custom {
-    use safe::{RedactionPolicy, TextPolicyKind, TextRedactionPolicy};
-
+    use safe::RedactionPolicy;
     pub struct IpAddress;
-    impl RedactionPolicy for IpAddress {
-        type Kind = TextPolicyKind;
-        fn policy() -> TextRedactionPolicy { TextRedactionPolicy::keep_last(2) }
+    impl RedactionPolicy<std::collections::BTreeMap<std::net::IpAddr,String>> for IpAddress {
+        fn redact(_: &std::collections::BTreeMap<std::net::IpAddr,String>)->std::borrow::Cow<'_,str> { "approved".into() }
+    }
+    impl RedactionPolicy<std::collections::HashMap<std::net::IpAddr,String>> for IpAddress {
+        fn redact(_: &std::collections::HashMap<std::net::IpAddr,String>)->std::borrow::Cow<'_,str> { "approved".into() }
     }
 }
-#[derive(Clone, Sensitive, serde::Serialize)]
-struct CustomMap { #[sensitive(custom::IpAddress)] #[serde(skip)] value: std::collections::HashMap<safe::BypassRedaction<std::net::IpAddr>, String> }
+#[derive(Sensitive)]
+struct CustomMap { #[sensitive(custom::IpAddress)] value: std::collections::HashMap<std::net::IpAddr, String> }
 use custom::IpAddress as CustomIpAddress;
-#[derive(Clone, Sensitive, serde::Serialize)]
-struct CustomMapShort { #[sensitive(CustomIpAddress)] #[serde(skip)] value: std::collections::HashMap<safe::BypassRedaction<std::net::IpAddr>, String> }
+#[derive(Sensitive)]
+struct CustomMapShort { #[sensitive(CustomIpAddress)] value: std::collections::HashMap<std::net::IpAddr, String> }
 #[derive(SensitiveDisplay)]
 #[error("{value:?}")]
 struct CustomMapDisplay { #[sensitive(custom::IpAddress)] value: std::collections::HashMap<std::net::IpAddr, String> }
 #[derive(SensitiveDisplay)]
 #[error("{value:?}")]
 struct CustomMapShortDisplay { #[sensitive(CustomIpAddress)] value: std::collections::HashMap<std::net::IpAddr, String> }
-#[derive(Clone, Sensitive, serde::Serialize)]
-struct CustomBTreeMap { #[sensitive(custom::IpAddress)] #[serde(skip)] value: std::collections::BTreeMap<safe::BypassRedaction<std::net::IpAddr>, String> }
-#[derive(Clone, Sensitive, serde::Serialize)]
-struct CustomBTreeMapShort { #[sensitive(CustomIpAddress)] #[serde(skip)] value: std::collections::BTreeMap<safe::BypassRedaction<std::net::IpAddr>, String> }
+#[derive(Sensitive)]
+struct CustomBTreeMap { #[sensitive(custom::IpAddress)] value: std::collections::BTreeMap<std::net::IpAddr, String> }
+#[derive(Sensitive)]
+struct CustomBTreeMapShort { #[sensitive(CustomIpAddress)] value: std::collections::BTreeMap<std::net::IpAddr, String> }
 #[derive(SensitiveDisplay)]
 #[error("{value:?}")]
 struct CustomBTreeMapDisplay { #[sensitive(custom::IpAddress)] value: std::collections::BTreeMap<std::net::IpAddr, String> }
 #[derive(SensitiveDisplay)]
 #[error("{value:?}")]
 struct CustomBTreeMapShortDisplay { #[sensitive(CustomIpAddress)] value: std::collections::BTreeMap<std::net::IpAddr, String> }
-#[derive(Clone, Sensitive, serde::Serialize)]
-struct WrappedIp { #[serde(skip)] value: Option<safe::SensitiveValue<std::net::IpAddr, safe::IpAddress>> }
-#[derive(Clone, Sensitive, serde::Serialize)]
-struct WrappedNestedIp { #[serde(skip)] value: std::collections::HashMap<String, Result<safe::SensitiveValue<std::net::IpAddr, safe::IpAddress>, safe::BypassRedaction<String>>> }
+#[derive(Sensitive)]
+struct WrappedIp { value: Option<safe::SensitiveValue<std::net::IpAddr, safe::IpAddress>> }
+#[derive(Sensitive)]
+struct WrappedNestedIp { value: Vec<Result<safe::SensitiveValue<std::net::IpAddr,safe::IpAddress>,()>> }
 fn main() {
     use std::{collections::{BTreeMap, HashMap}, net::IpAddr};
 
     const CANARY: &str = "sensitive";
     let hash_key: IpAddr = "192.0.2.7".parse().unwrap();
-    let public_hash_key = safe::BypassRedaction(hash_key);
-    let values = HashMap::from([(public_hash_key.clone(), CANARY.to_owned())]);
-    let custom = CustomMap { value: values.clone() }.redact();
-    assert!(custom.value.contains_key(&public_hash_key));
-    assert_eq!(custom.value[&public_hash_key], "*******ve");
-    assert!(!custom.value[&public_hash_key].contains(CANARY));
-    let custom_short = CustomMapShort { value: values }.redact();
-    assert_eq!(custom_short.value[&public_hash_key], "*******ve");
-    let values = HashMap::from([(hash_key, CANARY.to_owned())]);
-    let rendered = CustomMapDisplay { value: values.clone() }.redacted_display().to_string();
-    assert_eq!(rendered, "{192.0.2.7: \"*******ve\"}");
-    assert!(!rendered.contains(CANARY));
-    let rendered = CustomMapShortDisplay { value: values }.redacted_display().to_string();
-    assert_eq!(rendered, "{192.0.2.7: \"*******ve\"}");
-    assert!(!rendered.contains(CANARY));
-
-    let btree_key: IpAddr = "192.0.2.8".parse().unwrap();
-    let public_btree_key = safe::BypassRedaction(btree_key);
-    let btree_values = BTreeMap::from([(public_btree_key.clone(), CANARY.to_owned())]);
-    let custom_btree = CustomBTreeMap { value: btree_values.clone() }.redact();
-    assert!(custom_btree.value.contains_key(&public_btree_key));
-    assert_eq!(custom_btree.value[&public_btree_key], "*******ve");
-    assert!(!custom_btree.value[&public_btree_key].contains(CANARY));
-    let custom_btree_short = CustomBTreeMapShort { value: btree_values }.redact();
-    assert_eq!(custom_btree_short.value[&public_btree_key], "*******ve");
-    let btree_values = BTreeMap::from([(btree_key, CANARY.to_owned())]);
-    let rendered = CustomBTreeMapDisplay { value: btree_values.clone() }.redacted_display().to_string();
-    assert_eq!(rendered, "{192.0.2.8: \"*******ve\"}");
-    assert!(!rendered.contains(CANARY));
-    let rendered = CustomBTreeMapShortDisplay { value: btree_values }.redacted_display().to_string();
-    assert_eq!(rendered, "{192.0.2.8: \"*******ve\"}");
-    assert!(!rendered.contains(CANARY));
+    let values=HashMap::from([(hash_key,CANARY.to_owned())]);
+    let custom = CustomMap { value: values.clone() }.to_redacted();
+    let custom_short = CustomMapShort { value: values.clone() }.to_redacted();
+    assert_eq!(custom.json()["value"],"approved");
+    assert_eq!(custom,custom_short);
+    let rendered = CustomMapDisplay { value: values.clone() }.redact_as_string();
+    assert_eq!(rendered,"\"approved\"");
+    let rendered = CustomMapShortDisplay { value: values }.redact_as_string();
+    assert_eq!(rendered,"\"approved\"");
+    let values=BTreeMap::from([(hash_key,CANARY.to_owned())]);
+    let custom_btree = CustomBTreeMap { value: values.clone() }.to_redacted();
+    let custom_btree_short = CustomBTreeMapShort { value: values.clone() }.to_redacted();
+    assert_eq!(custom_btree.json()["value"],"approved");
+    assert_eq!(custom_btree,custom_btree_short);
+    let rendered = CustomBTreeMapDisplay { value: values.clone() }.redact_as_string();
+    assert_eq!(rendered,"\"approved\"");
+    let rendered = CustomBTreeMapShortDisplay { value: values }.redact_as_string();
+    assert_eq!(rendered,"\"approved\"");
 }
 "#,
     );

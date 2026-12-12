@@ -1,0 +1,1 @@
+{"public_kind":"event","secret":"event-live-canary","amount":"123456789","nested":{"secret":"event-nested-canary","public_kind":"nested-event"},"added_secret":"event-added-canary"}

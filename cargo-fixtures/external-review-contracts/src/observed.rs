@@ -1,7 +1,7 @@
 use std::fmt::{Arguments, Debug, Display, Formatter, Result as FmtResult};
 use std::sync::atomic::Ordering;
 
-use redactable::{Redactable, RedactableMapper, RedactableWithMapper, Secret, Sensitive};
+use redactable::{RedactedValue, Secret, Sensitive, Redactable};
 use serde::{Serialize, Serializer};
 use slog::{Key, Result as SlogResult, SerdeValue, Serializer as SlogSerializer};
 
@@ -40,18 +40,16 @@ impl Serialize for Observed {
     }
 }
 
-impl RedactableWithMapper for Observed {
-    fn redact_with<M: RedactableMapper>(mut self, mapper: &M) -> Self {
+impl Redactable for Observed {
+    fn to_redacted(&self) -> RedactedValue {
         RAW_REDACTIONS.fetch_add(1, Ordering::SeqCst);
-        self.0 = mapper.map_sensitive::<_, Secret>(self.0);
-        self
+        redactable::SensitiveValue::<_, Secret>::from(&self.0).to_redacted()
     }
 }
 
-impl Redactable for Observed {}
-
 #[derive(Clone, serde::Serialize, Sensitive)]
 pub struct ObservedEvent {
+    #[sensitive(Secret)]
     pub value: Observed,
 }
 

@@ -1,0 +1,238 @@
+{
+  "fixture.changed": {
+    "1": {
+      "metadata": {},
+      "schema": {
+        "$id": "urn:typehistory:schema:fixture.changed",
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "properties": {
+          "amount": {
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "legacy_secret": {
+            "type": "string"
+          },
+          "nested": {
+            "additionalProperties": false,
+            "properties": {
+              "public_kind": {
+                "type": "string"
+              },
+              "secret": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "public_kind",
+              "secret"
+            ],
+            "type": "object"
+          },
+          "public_kind": {
+            "type": "string"
+          },
+          "secret": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "amount",
+          "legacy_secret",
+          "nested",
+          "public_kind",
+          "secret"
+        ],
+        "type": "object"
+      }
+    },
+    "2": {
+      "metadata": {},
+      "schema": {
+        "$id": "urn:typehistory:schema:fixture.changed",
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "properties": {
+          "added_secret": {
+            "type": "string"
+          },
+          "amount": {
+            "type": "string"
+          },
+          "nested": {
+            "additionalProperties": false,
+            "properties": {
+              "public_kind": {
+                "type": "string"
+              },
+              "secret": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "public_kind",
+              "secret"
+            ],
+            "type": "object"
+          },
+          "public_kind": {
+            "type": "string"
+          },
+          "secret": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "added_secret",
+          "amount",
+          "nested",
+          "public_kind",
+          "secret"
+        ],
+        "type": "object"
+      }
+    }
+  },
+  "fixture.data": {
+    "1": {
+      "metadata": {},
+      "schema": {
+        "$id": "urn:typehistory:schema:fixture.data",
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "properties": {
+          "amount": {
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "legacy_secret": {
+            "type": "string"
+          },
+          "nested": {
+            "additionalProperties": false,
+            "properties": {
+              "public_kind": {
+                "type": "string"
+              },
+              "secret": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "public_kind",
+              "secret"
+            ],
+            "type": "object"
+          },
+          "public_kind": {
+            "type": "string"
+          },
+          "secret": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "amount",
+          "legacy_secret",
+          "nested",
+          "public_kind",
+          "secret"
+        ],
+        "type": "object"
+      }
+    },
+    "2": {
+      "metadata": {},
+      "schema": {
+        "$id": "urn:typehistory:schema:fixture.data",
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "properties": {
+          "amount": {
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "nested": {
+            "additionalProperties": false,
+            "properties": {
+              "public_kind": {
+                "type": "string"
+              },
+              "secret": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "public_kind",
+              "secret"
+            ],
+            "type": "object"
+          },
+          "public_kind": {
+            "type": "string"
+          },
+          "secret": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "amount",
+          "nested",
+          "public_kind",
+          "secret"
+        ],
+        "type": "object"
+      }
+    },
+    "3": {
+      "metadata": {},
+      "schema": {
+        "$id": "urn:typehistory:schema:fixture.data",
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "properties": {
+          "added_secret": {
+            "type": "string"
+          },
+          "amount": {
+            "type": "string"
+          },
+          "nested": {
+            "additionalProperties": false,
+            "properties": {
+              "public_kind": {
+                "type": "string"
+              },
+              "secret": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "public_kind",
+              "secret"
+            ],
+            "type": "object"
+          },
+          "public_kind": {
+            "type": "string"
+          },
+          "secret": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "added_secret",
+          "amount",
+          "nested",
+          "public_kind",
+          "secret"
+        ],
+        "type": "object"
+      }
+    }
+  }
+}

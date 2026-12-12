@@ -3,8 +3,7 @@ use std::{cell::Cell, rc::Rc, sync::Arc};
 use crate::log_redacted;
 use redactable::{
     BypassDebugRedaction, BypassDisplayRedaction, BypassJsonRedaction, Redactable, RedactedValue,
-    Secret, Sensitive, SensitiveDisplay, SensitiveDual, SensitiveValue, SensitiveWithPolicy,
-    TextRedactionPolicy, ToRedacted,
+    Secret, Sensitive, SensitiveDisplay, SensitiveDual, SensitiveValue,
 };
 use serde_json::{Value, json};
 
@@ -12,16 +11,6 @@ use serde_json::{Value, json};
 fn accepts_escape_hatches() {
     #[derive(Clone, serde::Serialize)]
     struct ExternalId(String);
-
-    impl SensitiveWithPolicy<Secret> for ExternalId {
-        fn redact_with_policy(self, policy: &TextRedactionPolicy) -> Self {
-            Self(policy.apply_to(&self.0))
-        }
-
-        fn redacted_string(&self, policy: &TextRedactionPolicy) -> String {
-            policy.apply_to(&self.0)
-        }
-    }
 
     #[derive(Clone, Sensitive, serde::Serialize)]
     struct Event {
@@ -52,7 +41,7 @@ fn accepts_escape_hatches() {
 }
 
 #[test]
-fn produces_the_redacted_json_of_a_cloned_value() {
+fn produces_the_redacted_json_without_mutating_the_value() {
     #[derive(Clone, Sensitive, serde::Serialize)]
     struct Event {
         #[sensitive(Secret)]
@@ -75,38 +64,12 @@ fn produces_the_redacted_json_of_a_cloned_value() {
     assert_eq!(event.token, "secret");
     assert_eq!(
         format!("{event:?}"),
-        "Event { token: \"[REDACTED]\", name: \"alpha\" }"
+        "Event({\"token\":\"[REDACTED]\",\"name\":\"alpha\"})"
     );
 }
 
-#[test]
-fn containers_of_derived_types_stay_certified_for_redaction() {
-    #[derive(Clone, Sensitive, serde::Serialize)]
-    struct Event {
-        #[sensitive(Secret)]
-        token: String,
-    }
-
-    let events = vec![Event {
-        token: "secret".into(),
-    }];
-    assert_eq!(
-        log_redacted(&BypassDebugRedaction(&events.clone().redact())).text(),
-        "[Event { token: \"[REDACTED]\" }]"
-    );
-
-    let maybe_event = Some(Event {
-        token: "secret".into(),
-    });
-    assert_eq!(
-        log_redacted(&BypassDebugRedaction(&maybe_event.redact())).text(),
-        "Some(Event { token: \"[REDACTED]\" })"
-    );
-}
-
-const COMPOSITION_SECRET: &str = "producer-composition-private-account-7519";
-
-fn assert_composed_output<T: ToRedacted>(mut producer: T, text: &str, json: Value) {
+const COMPOSITION_SECRET: &str = "composition-secret-39";
+fn assert_composed_output<T: Redactable>(mut producer: T, text: &str, json: Value) {
     let expected = log_redacted(&producer);
     assert_eq!(expected.text(), text);
     assert_eq!(expected.json(), json);
@@ -123,16 +86,16 @@ fn assert_composed_output<T: ToRedacted>(mut producer: T, text: &str, json: Valu
     assert_eq!(log_redacted(&Rc::new(&producer)), expected);
     assert_eq!(log_redacted(&Arc::new(&producer)), expected);
 
-    let borrowed: &dyn ToRedacted = &producer;
+    let borrowed: &dyn Redactable = &producer;
     assert_eq!(log_redacted(&borrowed), expected);
-    let boxed: Box<dyn ToRedacted + '_> = Box::new(&producer);
+    let boxed: Box<dyn Redactable + '_> = Box::new(&producer);
     assert_eq!(log_redacted(&boxed), expected);
-    let shared: Rc<dyn ToRedacted + '_> = Rc::new(&producer);
+    let shared: Rc<dyn Redactable + '_> = Rc::new(&producer);
     assert_eq!(log_redacted(&shared), expected);
-    let atomic: Arc<dyn ToRedacted + '_> = Arc::new(&producer);
+    let atomic: Arc<dyn Redactable + '_> = Arc::new(&producer);
     assert_eq!(log_redacted(&atomic), expected);
     drop((boxed, shared, atomic));
-    let borrowed_mut: &mut dyn ToRedacted = &mut producer;
+    let borrowed_mut: &mut dyn Redactable = &mut producer;
     assert_eq!(log_redacted(&borrowed_mut), expected);
 }
 
@@ -188,16 +151,20 @@ struct BorrowedAccount<'a> {
     calls: &'a Cell<usize>,
 }
 
-impl ToRedacted for BorrowedAccount<'_> {
+impl Redactable for BorrowedAccount<'_> {
     fn to_redacted(&self) -> RedactedValue {
         self.calls.set(self.calls.get() + 1);
-        let selected = SensitiveValue::<_, Secret>::from(self.token.to_owned()).to_redacted();
-        BypassJsonRedaction(&json!({"token": selected.text()})).to_redacted()
+        #[derive(Sensitive)]
+        struct Account<'a> {
+            #[sensitive(Secret)]
+            token: &'a str,
+        }
+        Account { token: self.token }.to_redacted()
     }
 }
 
 #[test]
-fn handwritten_borrowed_producers_compose_without_structural_or_formatting_bounds() {
+fn borrowed_producers_need_no_clone_or_formatting_bounds() {
     let token = String::from(COMPOSITION_SECRET);
     let calls = Cell::new(0);
     let account = Some(BorrowedAccount {

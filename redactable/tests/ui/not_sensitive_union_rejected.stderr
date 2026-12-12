@@ -1,4 +1,4 @@
-error: `NotSensitive` cannot be derived for unions
+error: unions are unsupported
  --> tests/ui/not_sensitive_union_rejected.rs:4:1
   |
 4 | union PublicUnion {

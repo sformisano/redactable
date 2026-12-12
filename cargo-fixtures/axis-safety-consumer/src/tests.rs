@@ -1,18 +1,16 @@
 use std::panic::catch_unwind;
 
 use redactable::{
-    BypassDebugRedaction, BypassDisplayRedaction, BypassJsonRedaction, Redactable,
-    RedactableWithFormatter, RedactedValue, ToRedacted,
+    BypassDebugRedaction, BypassDisplayRedaction, BypassJsonRedaction, RedactedValue, Redactable,
 };
-use serde::Serialize;
 use serde_json::{Value, json};
 
 use crate::{
     capture::capture_fields,
     logging::{audit_display, axis_fields, field_typed},
     models::{
-        AccountId, DivergentOutput, DualOutput, EndpointError, EventSummary, ForeignError,
-        ForeignPublic, FullMaskLogView, FullMaskOutput, OwnershipOutput, StructuralInput,
+        AccountId, AccountInput, DualOutput, EndpointError, EventSummary, ForeignError,
+        ForeignPublic, FullMaskLogView, FullMaskOutput, ManualOutput, OwnershipOutput,
     },
     selected_contracts::{
         AccountDetailsValidation, AccountOwnership, AccountView, CapabilitySummary, OwnerLookup,
@@ -27,8 +25,8 @@ fn ownership() -> OwnershipOutput {
     }
 }
 
-fn input() -> StructuralInput {
-    StructuralInput {
+fn input() -> AccountInput {
+    AccountInput {
         account_id: AccountId::new("raw-account-id"),
         owner_name: "Ada".to_owned(),
         request_kind: "public-request",
@@ -67,7 +65,7 @@ fn selected_json_and_foreign_escapes_reach_the_real_tracing_visitor() {
 }
 
 #[test]
-fn structural_input_uses_private_nominal_id_and_preserves_raw_transport() {
+fn account_input_uses_private_nominal_id_and_preserves_raw_transport() {
     let input = input();
     assert_eq!(
         capture_fields(axis_fields!(input = input)),
@@ -103,7 +101,7 @@ fn nominal_companion_and_omitted_foreign_sources_keep_exact_text() {
         source: ForeignError("error-canary".to_owned()),
     };
     assert_eq!(
-        summary.account_id.redacted_display().to_string(),
+        summary.account_id.redact_as_string(),
         "<redacted-aggregate-id>"
     );
     assert_eq!(summary.omitted_source.0, "source-canary");
@@ -123,28 +121,28 @@ fn nominal_companion_and_omitted_foreign_sources_keep_exact_text() {
 }
 
 #[test]
-fn selected_producer_wins_over_dual_template_and_divergent_formatter() {
+fn single_producer_supplies_every_output() {
     let dual = DualOutput {
         owner_name: "Ada".to_owned(),
         approved: true,
     };
-    assert_eq!(dual.redacted_display().to_string(), "owner=[REDACTED]");
-    assert_eq!(DivergentOutput.redacted_display().to_string(), "FORMATTER");
+    assert_eq!(dual.redact_as_string(), "owner=[REDACTED]");
+    assert_eq!(ManualOutput.redact_as_string(), "SELECTED");
     assert_eq!(
         capture_fields(axis_fields!(
             typed = @dual, display = %dual, debug = ?dual,
-            divergent_display = %DivergentOutput, divergent_debug = ?DivergentOutput,
-            divergent_typed = @DivergentOutput,
+            manual_display = %ManualOutput, manual_debug = ?ManualOutput,
+            manual_typed = @ManualOutput,
         )),
         json!({
             // A dual carries both: `@` reads its JSON, `%`/`?` its template.
             "typed": {"owner_name": "[REDACTED]", "approved": true},
             "display": "owner=[REDACTED]",
             "debug": "owner=[REDACTED]",
-            "divergent_display": "SELECTED", "divergent_debug": "SELECTED",
+            "manual_display": "SELECTED", "manual_debug": "SELECTED",
             // A text-only producer under `@` is read as JSON through the
             // documented fallback, not as a bare JSON string.
-            "divergent_typed": {"message": "SELECTED"},
+            "manual_typed": {"message": "SELECTED"},
         })
     );
     // D10: the audit path renders `text()`. A dual value has template text; a
@@ -225,7 +223,7 @@ fn deliberate_summaries_suppress_canaries_and_option_presence() {
 }
 
 #[test]
-fn full_selected_mask_does_not_expand_to_structural_pii() {
+fn full_selected_mask_does_not_expand_to_partial_pii() {
     let output = FullMaskOutput {
         account_id: AccountId::new("id-canary"),
         owner_name: "Alice".to_owned(),
@@ -250,7 +248,7 @@ fn full_selected_mask_does_not_expand_to_structural_pii() {
     );
 }
 
-fn assert_structured_result<T: ToRedacted>(output: &T) {
+fn assert_structured_result<T: Redactable>(output: &T) {
     assert_eq!(
         capture_fields(axis_fields!(result = @*output)),
         json!({
@@ -265,7 +263,7 @@ enum BadProducer {
     MissingField,
 }
 
-impl ToRedacted for BadProducer {
+impl Redactable for BadProducer {
     fn to_redacted(&self) -> RedactedValue {
         match self {
             Self::Blank => BypassDisplayRedaction(String::new()).to_redacted(),
@@ -298,26 +296,26 @@ fn serialization_failure_is_checked_separately_from_structured_success() {
     );
     assert_eq!(
         capture_fields(axis_fields!(input = SerializationFailure)),
-        json!({"input": null})
+        json!({"input": "[REDACTED]"})
     );
-    assert_eq!(audit_display(&SerializationFailure), "\"[REDACTED]\"");
+    assert_eq!(audit_display(&SerializationFailure), "[REDACTED]");
 }
 
-// Exact relevant bounds from Axis's effect/mod.rs and action/contracts.rs,
+// Migration of relevant bounds from Axis's effect/mod.rs and action/contracts.rs,
 // revision 14417ae77286e45a7d4dbbd8e674a9a6cc091397. Framework contexts, errors
 // and execution are outside this bounded output-consumer fixture.
 fn effect_result<I, O>(_: &I, output: O) -> Value
 where
-    I: Redactable + Serialize + Clone + Send + 'static,
-    O: ToRedacted + Send + 'static,
+    I: Redactable + Send + 'static,
+    O: Redactable + Send + 'static,
 {
     field_typed(&output)
 }
 
 fn action_result<I, O>(_: &I, output: O) -> Value
 where
-    I: Sized + Send + Clone + Serialize + Redactable + 'static,
-    O: ToRedacted + Send + 'static,
+    I: Sized + Send + Redactable + 'static,
+    O: Redactable + Send + 'static,
 {
     field_typed(&output)
 }

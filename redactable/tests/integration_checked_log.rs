@@ -6,12 +6,15 @@ use std::{cell::Cell, fmt, sync::Mutex};
 
 use ::log::{Level, LevelFilter, Log, Metadata, Record};
 use redactable::{
-    BypassDebugRedaction, BypassDisplayRedaction, BypassRedactionExt, NotSensitive, RedactedValue,
-    ToRedacted, debug, error, info as checked_info, logging::Sink, trace, warn,
+    BypassDebugRedaction, BypassDisplayRedaction, BypassRedactionExt, NotSensitive, Redactable,
+    RedactedValue, debug, error, info as checked_info, logging::Sink, trace, warn,
 };
 use redactable_test_fixtures::{FixtureUser, GenericDualFixture};
 use serde::Serialize;
 use serde_json::{Value, json};
+
+#[path = "support/failing_output.rs"]
+mod failing_output;
 
 #[path = "support/log_capture.rs"]
 mod log_capture;
@@ -62,7 +65,7 @@ impl fmt::Display for Projection<'_> {
     }
 }
 
-impl ToRedacted for Projection<'_> {
+impl Redactable for Projection<'_> {
     fn to_redacted(&self) -> RedactedValue {
         self.calls.set(self.calls.get() + 1);
         GenericDualFixture {
@@ -137,6 +140,8 @@ fn checked_levels_send_declared_fields_and_preserve_the_call_site() {
     trace!("trace");
     checked_info!("signed in as {}", select());
     checked_info!(saved; "audit for {who}", who = select());
+    let broken = failing_output::Broken(failing_output::Partial);
+    checked_info!(data = broken, summary:% = broken; "failed {}", broken);
     ::log::set_max_level(LevelFilter::Warn);
     checked_info!(data = select(); "disabled {}", select());
 
@@ -158,10 +163,7 @@ fn checked_levels_send_declared_fields_and_preserve_the_call_site() {
     assert_eq!(first.line, Some(source_line));
     assert_eq!(first.literal_message, Some("signed in {audit}"));
     assert_eq!(records[1].literal_message, Some("error"));
-    assert_eq!(
-        records.last().unwrap().fields,
-        json!({"saved": expected_user})
-    );
+    assert_eq!(records[6].fields, json!({"saved": expected_user}));
     assert_eq!(
         records
             .iter()
@@ -174,8 +176,13 @@ fn checked_levels_send_declared_fields_and_preserve_the_call_site() {
             (Level::Debug, "debug"),
             (Level::Trace, "trace"),
             (Level::Info, "signed in as selected: [REDACTED]"),
-            (Level::Info, "audit for selected: [REDACTED]")
+            (Level::Info, "audit for selected: [REDACTED]"),
+            (Level::Info, "failed [REDACTED]")
         ]
+    );
+    assert_eq!(
+        records[7].fields,
+        json!({"data": "[REDACTED]", "summary": "[REDACTED]"})
     );
     assert_eq!(calls.get(), 5);
     assert_eq!(projection.calls.get(), 5);

@@ -86,3 +86,43 @@ pub struct NestedBorrowedBTreeMap {
     #[sensitive(Secret)]
     pub records: Option<Vec<BTreeMap<FlagKey, RefCell<String>>>>,
 }
+
+pub fn exercise() {
+    use redactable::Redactable;
+    let tree = || BTreeMap::from([(FlagKey, "private".to_owned())]);
+    let hash = || {
+        let mut map = HashMap::with_hasher(NonCloneBuildHasher);
+        map.insert(FlagKey, "private".to_owned());
+        Some(vec![map])
+    };
+    let borrowed = NestedBorrowedBTreeMap {
+        records: Some(vec![BTreeMap::from([(
+            FlagKey,
+            RefCell::new("private".to_owned()),
+        )])]),
+    };
+    let _guard = borrowed.records.as_ref().unwrap()[0][&FlagKey].borrow_mut();
+    for output in [
+        NestedCompactBTreeMap {
+            records: Some(vec![tree()]),
+        }
+        .to_redacted(),
+        NestedAlternateBTreeMap {
+            records: Some(vec![tree()]),
+        }
+        .to_redacted(),
+        BoxedCompactBTreeMap {
+            records: Box::new(tree()),
+        }
+        .to_redacted(),
+        BoxedAlternateBTreeMap {
+            records: Box::new(tree()),
+        }
+        .to_redacted(),
+        NestedCompactHashMap { records: hash() }.to_redacted(),
+        NestedAlternateHashMap { records: hash() }.to_redacted(),
+        borrowed.to_redacted(),
+    ] {
+        assert_eq!(output.text(), r#""[REDACTED]""#);
+    }
+}

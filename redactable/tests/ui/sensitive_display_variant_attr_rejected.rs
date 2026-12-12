@@ -1,6 +1,6 @@
-//! Variant-level `#[sensitive(...)]` must be a compile error for
-//! `SensitiveDisplay` too: it used to be silently ignored, so the template
-//! formatted the variant's fields without redaction.
+//! A template selects individual fields.
+//! A variant attribute cannot protect each referenced field
+//! and must fail at the declaration.
 
 use redactable::SensitiveDisplay;
 

@@ -3,7 +3,7 @@
 //! The same exact production representation must hold with or without the
 //! `testing` feature. The fixture dependency is compiled without `cfg(test)`.
 
-use redactable::{RedactableWithFormatter, ToRedacted};
+use redactable::Redactable;
 use redactable_test_fixtures::{FixtureError, FixtureEvent, FixtureUser, GenericDualFixture};
 
 #[test]
@@ -12,7 +12,7 @@ fn genuine_generic_dual_uses_production_redaction_paths() {
         label: String::from("event"),
         secret: String::from("generic-dual-production-canary-74b1"),
     };
-    assert_eq!(value.redacted_display().to_string(), "event: [REDACTED]");
+    assert_eq!(value.redact_as_string(), "event: [REDACTED]");
     assert_eq!(format!("{value:?}"), "event: [REDACTED]");
     // A dual producer carries both representations, and the `Debug` golden
     // shows exactly what is stored.
@@ -30,7 +30,7 @@ fn sensitive_debug_redacts_in_production_builds() {
     };
     assert_eq!(
         format!("{user:?}"),
-        "FixtureUser { name: \"alice\", api_key: \"[REDACTED]\" }"
+        "FixtureUser({\"name\":\"alice\",\"api_key\":\"[REDACTED]\"})"
     );
 }
 
@@ -54,18 +54,18 @@ fn sensitive_enum_debug_uses_compact_variant_names_in_production_builds() {
     };
     assert_eq!(
         format!("{event:?}"),
-        "FixtureEvent::Login { user: \"alice\", token: \"[REDACTED]\" }"
+        "FixtureEvent({\"Login\":{\"user\":\"alice\",\"token\":\"[REDACTED]\"}})"
     );
 }
 
 #[test]
-fn redacted_display_is_unaffected_by_debug_mode() {
+fn redacted_string_is_unaffected_by_debug_mode() {
     let error = FixtureError {
         user: "alice".into(),
         password: "hunter2".into(),
     };
     assert_eq!(
-        error.redacted_display().to_string(),
+        error.redact_as_string(),
         "login failed for alice with [REDACTED]"
     );
 }
@@ -103,7 +103,7 @@ mod consumer_test {
 
     #[derive(Clone, SensitiveDual, serde::Serialize)]
     #[error("{label}: {secret}")]
-    pub struct GenericDualFixture<T: Display> {
+    pub struct GenericDualFixture<T: Display + serde::Serialize> {
         #[not_sensitive]
         pub label: T,
         #[sensitive(Secret)]
@@ -136,7 +136,7 @@ fn consumer_test_types_match_the_production_goldens() {
     };
     assert_eq!(
         format!("{user:?}"),
-        "FixtureUser { name: \"alice\", api_key: \"[REDACTED]\" }"
+        "FixtureUser({\"name\":\"alice\",\"api_key\":\"[REDACTED]\"})"
     );
     assert_eq!(
         format!("{error:?}"),
@@ -144,7 +144,7 @@ fn consumer_test_types_match_the_production_goldens() {
     );
     assert_eq!(
         format!("{event:?}"),
-        "FixtureEvent::Login { user: \"alice\", token: \"[REDACTED]\" }"
+        "FixtureEvent({\"Login\":{\"user\":\"alice\",\"token\":\"[REDACTED]\"}})"
     );
     assert_eq!(format!("{dual:?}"), "event: [REDACTED]");
 }
@@ -153,20 +153,24 @@ fn consumer_test_types_match_the_production_goldens() {
 fn policy_wrapper_and_opaque_output_keep_their_debug_bytes() {
     use redactable::{Pii, SensitiveValue};
     let wrapper = SensitiveValue::<String, Pii>::from("Alice".to_owned());
-    assert_eq!(format!("{wrapper:?}"), "SensitiveValue(\"***ce\")");
+    assert_eq!(format!("{wrapper:?}"), "SensitiveValue(\"[REDACTED]\")");
     assert_eq!(
         format!("{:?}", wrapper.to_redacted()),
-        "RedactedValue { text: \"***ce\" }"
+        "RedactedValue { text: \"***ce\", json: String(\"***ce\") }"
     );
 
     {
-        use redactable::{BypassJsonRedaction, ToRedacted};
+        use redactable::{BypassJsonRedaction, Redactable};
         use serde_json::json;
         let selected = json!({"owner":"***ce"});
         let output = BypassJsonRedaction(&selected).to_redacted();
         assert_eq!(
             format!("{output:?}"),
-            "RedactedValue { json: Object {\"owner\": String(\"***ce\")} }"
+            if cfg!(feature = "mask-map-keys") {
+                "RedactedValue { json: Object {\"[REDACTED-KEY-0]\": String(\"***ce\")} }"
+            } else {
+                "RedactedValue { json: Object {\"owner\": String(\"***ce\")} }"
+            }
         );
     }
 }

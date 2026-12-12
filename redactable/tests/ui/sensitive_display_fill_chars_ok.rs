@@ -1,4 +1,4 @@
-use redactable::{RedactableWithFormatter, Secret, SensitiveDisplay};
+use redactable::{Redactable, Secret, SensitiveDisplay};
 
 #[derive(SensitiveDisplay)]
 #[error("token {token:*>12} mirror {token:$<12}")]
@@ -12,7 +12,7 @@ fn main() {
         token: "secret".to_string(),
     };
     assert_eq!(
-        value.redacted_display().to_string(),
+        value.redact_as_string(),
         "token **[REDACTED] mirror [REDACTED]$$"
     );
 }

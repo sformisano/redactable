@@ -1,4 +1,4 @@
-use redactable::{BypassDisplayRedaction, BypassJsonRedaction, RedactedValue, ToRedacted};
+use redactable::{BypassDisplayRedaction, BypassJsonRedaction, RedactedValue, Redactable};
 fn main() {
     let raw = serde_json::json!({"raw": true});
     // No public variants and no public constructors.

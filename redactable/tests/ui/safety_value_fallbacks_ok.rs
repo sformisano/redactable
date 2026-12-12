@@ -1,6 +1,6 @@
 //! Both accessors always answer, whichever representation was built.
 
-use redactable::{BypassDisplayRedaction, BypassJsonRedaction, ToRedacted};
+use redactable::{BypassDisplayRedaction, BypassJsonRedaction, Redactable};
 use serde_json::json;
 
 fn main() {
@@ -12,8 +12,8 @@ fn main() {
     assert_eq!(empty.text(), "");
     assert_eq!(empty.json(), json!({"message": ""}));
 
-    let raw = json!({"public": true});
+    let raw = json!([true]);
     let structured = BypassJsonRedaction(&raw).to_redacted();
     assert_eq!(structured.json(), raw);
-    assert_eq!(structured.text(), "{\"public\":true}");
+    assert_eq!(structured.text(), "[true]");
 }
