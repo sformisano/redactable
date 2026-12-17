@@ -64,7 +64,7 @@ jobs:
           components: clippy, rustfmt
 
       - name: Cache cargo
-        uses: Swatinem/rust-cache@eedcf2fb1c22f010a0eb66b92f378c110977f266 # v2
+        uses: Swatinem/rust-cache@df37377b3192c40600c03a34012e0a8131f55926 # v2
 
       # Pinned to the reviewed versions that produced this repository's green
       # audit/deny results. Unpinned installs let a supply-chain gate change
@@ -204,7 +204,7 @@ jobs:
           toolchain: 1.97.0
 
       - name: Cache cargo
-        uses: Swatinem/rust-cache@eedcf2fb1c22f010a0eb66b92f378c110977f266 # v2
+        uses: Swatinem/rust-cache@df37377b3192c40600c03a34012e0a8131f55926 # v2
 
       - name: Verify checkout identity
         run: test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
