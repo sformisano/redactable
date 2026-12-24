@@ -1,15 +1,19 @@
 //! Producer containers forward the selected mode without reconstructing the collection.
 use super::{
     Redactable, RedactedValue,
-    projection::{Child, Mode, snapshot},
+    projection::{Child, Mode, compact, snapshot},
 };
 use crate::PublicMapKey;
 use serde::{Serialize, Serializer, ser::SerializeMap};
-use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
+use std::{
+    collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque},
+    fmt,
+};
 
 macro_rules! sequence {
     (($($g:ident),+) $container:ty) => {
         impl<$($g),+> Redactable for $container where T: Redactable {
+            fn __redactable_text(&self) -> Result<String, fmt::Error> { compact(self) }
             fn to_redacted(&self) -> RedactedValue { snapshot(self) }
             fn __serialize_redacted<S: Serializer>(&self, s: S, mode: Mode) -> Result<S::Ok, S::Error> {
                 s.collect_seq(self.iter().map(|v| Child(v, mode)))
@@ -28,6 +32,10 @@ sequence!((T) std::rc::Rc<[T]>);
 sequence!((T) std::sync::Arc<[T]>);
 
 impl<T: Redactable, const N: usize> Redactable for [T; N] {
+    fn __redactable_text(&self) -> Result<String, fmt::Error> {
+        compact(self)
+    }
+
     fn to_redacted(&self) -> RedactedValue {
         snapshot(self)
     }
@@ -37,6 +45,10 @@ impl<T: Redactable, const N: usize> Redactable for [T; N] {
 }
 
 impl<T: Redactable, E: Redactable> Redactable for Result<T, E> {
+    fn __redactable_text(&self) -> Result<String, fmt::Error> {
+        compact(self)
+    }
+
     fn to_redacted(&self) -> RedactedValue {
         snapshot(self)
     }
@@ -51,6 +63,7 @@ impl<T: Redactable, E: Redactable> Redactable for Result<T, E> {
 macro_rules! tuple {
     ($($t:ident: $n:tt),+) => {
         impl<$($t: Redactable),+> Redactable for ($($t,)+) {
+            fn __redactable_text(&self) -> Result<String, fmt::Error> { compact(self) }
             fn to_redacted(&self) -> RedactedValue { snapshot(self) }
             fn __serialize_redacted<S: Serializer>(&self, s: S, mode: Mode) -> Result<S::Ok, S::Error> {
                 ($(Child(&self.$n, mode),)+).serialize(s)
@@ -63,7 +76,6 @@ tuple!(A:0,B:1);
 tuple!(A:0,B:1,C:2);
 tuple!(A:0,B:1,C:2,D:3);
 
-#[cfg(not(feature = "mask-map-keys"))]
 fn key_string<K: Serialize, E: serde::ser::Error>(k: &K) -> Result<String, E> {
     use serde_json::Value;
     match serde_json::to_value(k) {
@@ -81,11 +93,13 @@ macro_rules! map {
             T: Redactable,
             K: PublicMapKey + Serialize,
         {
+            fn __redactable_text(&self) -> Result<String, fmt::Error> { compact(self) }
             fn to_redacted(&self) -> RedactedValue { snapshot(self) }
             fn __serialize_redacted<S: Serializer>(&self, s: S, mode: Mode) -> Result<S::Ok, S::Error> {
                 let mut out = s.serialize_map(Some(self.len()))?;
                 #[cfg(feature = "mask-map-keys")]
-                for (i, v) in self.values().enumerate() {
+                for (i, (k, v)) in self.iter().enumerate() {
+                    key_string::<_, S::Error>(k)?;
                     out.serialize_entry(&format!("[REDACTED-KEY-{i}]"), &Child(v, mode))?;
                 }
                 #[cfg(not(feature = "mask-map-keys"))]

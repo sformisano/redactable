@@ -1,7 +1,7 @@
 // Qualified type paths intentionally exercise derive name resolution.
 use redactable::BypassDisplayRedaction;
+use redactable::{Redactable, Sensitive, SensitiveDisplay, SensitiveDual};
 use redactable::{Secret, SensitiveValue};
-use redactable::{Sensitive, SensitiveDisplay, SensitiveDual, Redactable};
 
 #[derive(Clone, serde::Serialize, Sensitive)]
 pub struct QualifiedNode<T: Redactable> {
@@ -90,71 +90,108 @@ pub struct QualifiedDualNode<T: Redactable> {
 }
 
 pub fn exercise() {
-    let _ = QualifiedNode {
-        value: SensitiveValue::<String, Secret>::from(String::from("secret")),
-        next: None,
-    }
-    .to_redacted();
-    let _ = QualifiedEnum::Next(
-        SensitiveValue::<String, Secret>::from(String::from("secret")),
-        Box::new(QualifiedEnum::End(SensitiveValue::<String, Secret>::from(
-            String::from("secret"),
-        ))),
-    )
-    .to_redacted();
-    let _ = AliasNode {
-        value: SensitiveValue::<String, Secret>::from(String::from("secret")),
-        next: None,
-    }
-    .to_redacted();
-    let _ = MutualA {
-        value: SensitiveValue::<String, Secret>::from(String::from("secret")),
-        next: None,
-    }
-    .to_redacted();
-    let _ = MutualB {
-        value: SensitiveValue::<String, Secret>::from(String::from("secret")),
-        next: None,
-    }
-    .to_redacted();
-    let _ = MutualA {
-        value: BypassDisplayRedaction(String::from("public")),
+    use serde_json::json;
+
+    let secret = || SensitiveValue::<String, Secret>::from(String::from("synthetic-secret"));
+    let leaf = json!({"value": "[REDACTED]", "next": null});
+    let branch = json!({"value": "[REDACTED]", "next": leaf});
+
+    assert_eq!(
+        QualifiedNode {
+            value: secret(),
+            next: Some(Box::new(QualifiedNode {
+                value: secret(),
+                next: None
+            })),
+        }
+        .redact_as_json(),
+        branch,
+    );
+    assert_eq!(
+        QualifiedEnum::Next(secret(), Box::new(QualifiedEnum::End(secret()))).redact_as_json(),
+        json!({"Next": ["[REDACTED]", {"End": "[REDACTED]"}]}),
+    );
+    assert_eq!(
+        AliasNode {
+            value: secret(),
+            next: Some(Box::new(AliasNode {
+                value: secret(),
+                next: None
+            })),
+        }
+        .redact_as_json(),
+        branch,
+    );
+    assert_eq!(
+        MutualA {
+            value: secret(),
+            next: None
+        }
+        .redact_as_json(),
+        leaf
+    );
+    assert_eq!(
+        MutualB {
+            value: secret(),
+            next: None
+        }
+        .redact_as_json(),
+        leaf
+    );
+    let mutual = MutualA {
+        value: BypassDisplayRedaction("west"),
         next: Some(Box::new(MutualB {
-            value: BypassDisplayRedaction(String::from("public")),
+            value: BypassDisplayRedaction("east"),
             next: None,
         })),
+    };
+    assert_eq!(
+        mutual.redact_as_json(),
+        json!({"value":{"message":"west"},"next":{"value":{"message":"east"},"next":null}}),
+    );
+
+    assert_eq!(
+        QualifiedDisplayNode {
+            value: secret(),
+            next: None
+        }
+        .redact_as_string(),
+        r#"qualified "[REDACTED]" "null""#,
+    );
+    assert_eq!(
+        QualifiedDisplayEnum::Next(secret(), Box::new(QualifiedDisplayEnum::End(secret())))
+            .redact_as_string(),
+        format!("next {:?} {:?}", "[REDACTED]", r#"end "[REDACTED]""#),
+    );
+    assert_eq!(
+        AliasDisplayNode {
+            value: secret(),
+            next: None
+        }
+        .redact_as_string(),
+        r#"alias "[REDACTED]" "null""#,
+    );
+    assert_eq!(
+        DisplayMutualA {
+            value: secret(),
+            next: None
+        }
+        .redact_as_string(),
+        r#"a "[REDACTED]" "null""#,
+    );
+    assert_eq!(
+        DisplayMutualB {
+            value: secret(),
+            next: None
+        }
+        .redact_as_string(),
+        r#"b "[REDACTED]" "null""#,
+    );
+    let dual = QualifiedDualNode {
+        value: secret(),
+        next: None,
     }
     .to_redacted();
-    let _ = QualifiedDisplayNode {
-        value: SensitiveValue::<String, Secret>::from(String::from("secret")),
-        next: None,
-    }
-    .redact_as_string();
-    let _ = QualifiedDisplayEnum::Next(
-        SensitiveValue::<String, Secret>::from(String::from("secret")),
-        Box::new(QualifiedDisplayEnum::End(
-            SensitiveValue::<String, Secret>::from(String::from("secret")),
-        )),
-    )
-    .redact_as_string();
-    let _ = AliasDisplayNode {
-        value: SensitiveValue::<String, Secret>::from(String::from("secret")),
-        next: None,
-    }
-    .redact_as_string();
-    let _ = DisplayMutualA {
-        value: SensitiveValue::<String, Secret>::from(String::from("secret")),
-        next: None,
-    }
-    .redact_as_string();
-    let _ = DisplayMutualB {
-        value: SensitiveValue::<String, Secret>::from(String::from("secret")),
-        next: None,
-    }
-    .redact_as_string();
-    let _ = QualifiedDualNode {
-        value: SensitiveValue::<String, Secret>::from(String::from("secret")),
-        next: None,
-    }
-    .to_redacted();
+    assert_eq!(dual.json(), leaf);
+    assert_eq!(dual.text(), r#"dual "[REDACTED]" "null""#);
 }

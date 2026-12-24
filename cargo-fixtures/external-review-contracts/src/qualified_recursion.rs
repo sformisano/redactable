@@ -1,6 +1,6 @@
 // Qualified type paths intentionally exercise derive name resolution.
+use redactable::{Redactable, Sensitive, SensitiveDisplay, SensitiveDual};
 use redactable::{Secret, SensitiveValue};
-use redactable::{Sensitive, SensitiveDisplay, SensitiveDual, Redactable};
 
 #[derive(Clone, serde::Serialize, Sensitive)]
 pub struct SelfNode<T: Redactable> {
@@ -24,7 +24,7 @@ pub struct SelfDualNode<T: Redactable> {
 
 pub mod tree {
 
-    use redactable::{Secret, Sensitive, SensitiveDisplay, SensitiveValue, Redactable};
+    use redactable::{Redactable, Secret, Sensitive, SensitiveDisplay, SensitiveValue};
 
     #[derive(Clone, serde::Serialize, Sensitive)]
     pub enum Tree<T: Redactable> {
@@ -41,38 +41,45 @@ pub mod tree {
     }
 
     pub fn exercise() {
-        let _ = Tree::Branch(
-            SensitiveValue::<String, Secret>::from(String::from("secret")),
-            Box::new(Tree::Leaf(SensitiveValue::<String, Secret>::from(
-                String::from("secret"),
-            ))),
-        )
-        .to_redacted();
-        let _ = DisplayTree::Branch(
-            SensitiveValue::<String, Secret>::from(String::from("secret")),
-            Box::new(DisplayTree::Leaf(SensitiveValue::<String, Secret>::from(
-                String::from("secret"),
-            ))),
-        )
-        .redact_as_string();
+        let secret = || SensitiveValue::<String, Secret>::from(String::from("synthetic-secret"));
+        let tree = Tree::Branch(secret(), Box::new(Tree::Leaf(secret())));
+        assert_eq!(
+            tree.redact_as_json(),
+            serde_json::json!({"Branch": ["[REDACTED]", {"Leaf": "[REDACTED]"}]}),
+        );
+        let display = DisplayTree::Branch(secret(), Box::new(DisplayTree::Leaf(secret())));
+        assert_eq!(
+            display.redact_as_string(),
+            format!("branch {:?} {:?}", "[REDACTED]", r#"leaf "[REDACTED]""#),
+        );
     }
 }
 
 pub fn exercise() {
-    let _ = SelfNode {
-        value: SensitiveValue::<String, Secret>::from(String::from("secret")),
+    let secret = || SensitiveValue::<String, Secret>::from(String::from("synthetic-secret"));
+    let fields = serde_json::json!({"value":"[REDACTED]","next":null});
+    assert_eq!(
+        SelfNode {
+            value: secret(),
+            next: None
+        }
+        .redact_as_json(),
+        fields
+    );
+    assert_eq!(
+        SelfDisplayNode {
+            value: secret(),
+            next: None
+        }
+        .redact_as_string(),
+        r#"self "[REDACTED]" "null""#,
+    );
+    let dual = SelfDualNode {
+        value: secret(),
         next: None,
     }
     .to_redacted();
-    let _ = SelfDisplayNode {
-        value: SensitiveValue::<String, Secret>::from(String::from("secret")),
-        next: None,
-    }
-    .redact_as_string();
-    let _ = SelfDualNode {
-        value: SensitiveValue::<String, Secret>::from(String::from("secret")),
-        next: None,
-    }
-    .to_redacted();
+    assert_eq!(dual.json(), fields);
+    assert_eq!(dual.text(), r#"dual "[REDACTED]" "null""#);
     tree::exercise();
 }

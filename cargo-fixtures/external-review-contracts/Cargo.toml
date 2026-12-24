@@ -7,6 +7,7 @@ publish = false
 [dependencies]
 redactable = { path = "../../redactable", features = ["slog", "ip-address"] }
 serde = { version = "1", features = ["derive"] }
+serde_json = "1"
 slog = { version = "2.8", features = ["nested-values"] }
 
 [workspace]

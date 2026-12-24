@@ -37,6 +37,12 @@ fn public_json<T: Serialize + ?Sized>(v: &T) -> serde_json::Result<serde_json::V
     serde_json::to_value(raw)
 }
 
+pub(crate) fn public_compact<T: Serialize + ?Sized>(v: &T) -> Result<String, std::fmt::Error> {
+    public_json(v)
+        .map(|value| value.to_string())
+        .map_err(|_| std::fmt::Error)
+}
+
 // Only the checked public and explicit JSON bypass implementations call this.
 pub(crate) fn public_snapshot<T: Serialize + ?Sized>(v: &T) -> RedactedValue {
     public_json(v).map_or_else(|_| selected::<Secret, T>(v), RedactedValue::from_json)
@@ -62,9 +68,8 @@ pub fn buffered<T: Redactable>(v: &T, buffer: &mut Vec<u8>) {
     }
 }
 
-pub fn compact<T: Redactable>(v: &T) -> String {
-    serde_json::to_string(&Child(v, Mode::Diagnostic))
-        .unwrap_or_else(|_| REDACTED_PLACEHOLDER.into())
+pub fn compact<T: Redactable>(v: &T) -> Result<String, std::fmt::Error> {
+    serde_json::to_string(&Child(v, Mode::Diagnostic)).map_err(|_| std::fmt::Error)
 }
 
 pub fn debug<T: Redactable>(
@@ -87,10 +92,28 @@ impl<'a, P, T: ?Sized> Field<'a, P, T> {
 
 impl<P: RedactionPolicy<T>, T: ?Sized> Serialize for Field<'_, P, T> {
     fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
-        if self.2 == Mode::Debug {
-            return s.serialize_str(REDACTED_PLACEHOLDER);
+        self.__serialize_redacted(s, self.2)
+    }
+}
+
+impl<P: RedactionPolicy<T>, T: ?Sized> Redactable for Field<'_, P, T> {
+    fn redact_as_json(&self) -> serde_json::Value {
+        P::redact(self.0).into_owned().into()
+    }
+
+    fn to_redacted(&self) -> RedactedValue {
+        selected::<P, T>(self.0)
+    }
+
+    fn __redactable_text(&self) -> Result<String, std::fmt::Error> {
+        Ok(P::redact(self.0).into_owned())
+    }
+
+    fn __serialize_redacted<S: Serializer>(&self, s: S, mode: Mode) -> Result<S::Ok, S::Error> {
+        match mode {
+            Mode::Debug => s.serialize_str(REDACTED_PLACEHOLDER),
+            Mode::Diagnostic => s.serialize_str(&P::redact(self.0)),
         }
-        s.serialize_str(&P::redact(self.0))
     }
 }
 

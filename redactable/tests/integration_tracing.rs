@@ -196,7 +196,7 @@ fn checked_tracing_fields_follow_the_selected_shape_and_level() {
     set_sink(Sink::Tracing).unwrap();
     with_default(subscriber.clone(), || {
         redactable::info!(
-            batch = select(), text, absent = None::<()>, dual,
+            r#type = select(), text, absent = None::<()>, dual,
             displayed:% = dual, debugged:? = dual;
             "checked {{event}} for {who}", who = &dual
         );
@@ -208,7 +208,7 @@ fn checked_tracing_fields_follow_the_selected_shape_and_level() {
     assert_eq!(fields.len(), 7);
     for (name, selected_json) in [
         (
-            "batch",
+            "type",
             json!({
                 "users": [{"name": "Alice", "api_key": "[REDACTED]"}, null], "attempts": 2, "accepted": true
             }),

@@ -114,3 +114,30 @@ fn typed_ip_aliases_and_qualified_policies_compose_through_a_list() {
     );
     assert!(!format!("{sockets:?}").contains("443"));
 }
+
+#[test]
+fn template_selects_a_field_once_across_placeholder_styles() {
+    use redactable::{RedactionPolicy, SensitiveDisplay};
+    use std::{borrow::Cow, cell::Cell};
+
+    struct Counted;
+    impl RedactionPolicy<Cell<u32>> for Counted {
+        fn redact(value: &Cell<u32>) -> Cow<'_, str> {
+            value.set(value.get() + 1);
+            Cow::Borrowed("selected")
+        }
+    }
+
+    #[derive(SensitiveDisplay)]
+    #[error("{0} and {value}")]
+    struct Report {
+        #[sensitive(Counted)]
+        value: Cell<u32>,
+    }
+
+    let report = Report {
+        value: Cell::new(0),
+    };
+    assert_eq!(report.redact_as_string(), "selected and selected");
+    assert_eq!(report.value.get(), 1);
+}

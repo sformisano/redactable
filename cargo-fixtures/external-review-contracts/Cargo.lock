@@ -106,6 +106,7 @@ version = "0.0.0"
 dependencies = [
  "redactable",
  "serde",
+ "serde_json",
  "slog",
 ]
 

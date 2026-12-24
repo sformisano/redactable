@@ -33,7 +33,7 @@ pub(super) struct Placeholder {
 }
 
 pub(super) struct FieldInfo<'a> {
-    pub(super) ident: Ident,
+    pub(super) ident: Option<Ident>,
     pub(super) binding: Ident,
     pub(super) ty: &'a Type,
     pub(super) strategy: Strategy,
@@ -48,18 +48,15 @@ pub(super) fn build_fields_from_syn<'a>(
         .iter()
         .enumerate()
         .map(|(index, field)| {
+            super::template::reject_misplaced_template(&field.attrs)?;
             let strategy = parse_field_strategy(&field.attrs)?;
-            let (ident, binding) = if let Some(ident) = &field.ident {
-                (
-                    ident.clone(),
-                    fresh.fresh_with_ident("__redactable_field_", ident),
-                )
+            let binding = if let Some(ident) = &field.ident {
+                fresh.fresh_with_ident("__redactable_field_", ident)
             } else {
-                let binding = fresh.fresh(&format!("field_{index}"));
-                (binding.clone(), binding)
+                fresh.fresh(&format!("field_{index}"))
             };
             Ok(FieldInfo {
-                ident,
+                ident: field.ident.clone(),
                 binding,
                 ty: &field.ty,
                 strategy,

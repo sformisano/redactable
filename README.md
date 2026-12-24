@@ -797,6 +797,10 @@ assert_eq!(record["delivery"]["body"], "[REDACTED]");
 assert!(!line.contains("Your receipt"));
 ```
 
+Give event fields names distinct from the drain's `msg`, `level` and `ts` fields.
+Also avoid names already used by the logger's context, such as a request ID.
+Duplicate JSON keys can cause a reader to discard the message or context value.
+
 If you're using `slog::info!` directly, select `slog_redacted_json()`
 through `SlogRedactedExt` for a structured field. Passing a `Sensitive` or
 `SensitiveDual` value straight to the native macro gives you a single

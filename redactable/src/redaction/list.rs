@@ -54,7 +54,7 @@ impl<T: Redactable> Redactable for RedactedList<'_, T> {
         let included = self.items.len().min(self.limit.get());
         let items: Value = self.items[..included]
             .iter()
-            .map(RedactedValue::json_from)
+            .map(Redactable::redact_as_json)
             .collect();
         RedactedValue::from_json(Value::from_iter([
             ("items", items),

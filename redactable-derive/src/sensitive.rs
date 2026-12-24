@@ -30,8 +30,8 @@ pub(crate) fn expand(input: DeriveInput, kind: Expansion) -> Result<TokenStream>
         }
     }
     let formatter = fresh.fresh("__redactable_formatter");
-    let (snapshot, method, text, debug, native) = if kind == Expansion::SensitiveDisplay {
-        let text = redacted_display::expand(&input, &mut fresh)?;
+    let (snapshot, methods, text, debug, native) = if kind == Expansion::SensitiveDisplay {
+        let text = redacted_display::expand(&input, &mut fresh, None)?;
         (
             quote!(#root::__private::template(self)),
             quote! {},
@@ -42,19 +42,14 @@ pub(crate) fn expand(input: DeriveInput, kind: Expansion) -> Result<TokenStream>
     } else {
         let projection::Projection {
             snapshot,
-            text,
-            method,
+            field_text,
+            methods,
         } = projection::expand(&input, &mut fresh)?;
         if kind == Expansion::Dual {
-            let text = redacted_display::expand(&input, &mut fresh)?;
+            let text = redacted_display::expand(&input, &mut fresh, field_text.as_ref())?;
             (
                 quote!(#root::__private::dual(self)),
-                quote! {
-                    #method
-                    fn redact_as_json(&self) -> #root::__private::Value {
-                        #root::__private::projection::json(self)
-                    }
-                },
+                methods,
                 text,
                 template_debug(&formatter),
                 Native::Placeholder,
@@ -62,8 +57,8 @@ pub(crate) fn expand(input: DeriveInput, kind: Expansion) -> Result<TokenStream>
         } else {
             (
                 snapshot,
-                method,
-                quote!(::core::result::Result::Ok(#text)),
+                methods,
+                field_text.unwrap_or_else(|| quote!(#root::__private::projection::compact(self))),
                 quote!(#root::__private::projection::debug(self,::core::stringify!(#name),#formatter)),
                 Native::Placeholder,
             )
@@ -77,7 +72,7 @@ pub(crate) fn expand(input: DeriveInput, kind: Expansion) -> Result<TokenStream>
                 fn __redactable_text(&self) -> ::core::result::Result<::std::string::String, ::core::fmt::Error> {
                     #text
                 }
-                #method
+                #methods
             }
             impl #ig ::core::fmt::Debug for #name #tg #wc {
                 fn fmt(&self, #formatter: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {

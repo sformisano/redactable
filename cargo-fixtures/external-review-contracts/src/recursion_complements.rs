@@ -1,9 +1,9 @@
 // Qualified type paths intentionally exercise derive name resolution.
+use redactable::{Redactable, Sensitive, SensitiveDisplay};
 use redactable::{Secret, SensitiveValue};
-use redactable::{Sensitive, SensitiveDisplay, Redactable};
 
 mod other {
-    use redactable::{Sensitive, Redactable};
+    use redactable::{Redactable, Sensitive};
 
     #[derive(Clone, serde::Serialize, Sensitive)]
     pub struct Node<T: Redactable> {
@@ -48,13 +48,30 @@ struct DisplayB {
 pub fn exercise() {
     use self::other::Node as OtherNode;
 
-    let _ = redact_unrelated(Node {
+    let projected = redact_unrelated(Node {
         child: OtherNode {
-            value: SensitiveValue::<String, Secret>::from(String::from("secret")),
+            value: SensitiveValue::<String, Secret>::from(String::from("synthetic-secret")),
         },
     });
-    let _ = MutualA { next: None }.to_redacted();
-    let _ = MutualB { next: None }.to_redacted();
-    let _ = DisplayA { next: None }.redact_as_string();
-    let _ = DisplayB { next: None }.redact_as_string();
+    assert_eq!(
+        projected.json(),
+        serde_json::json!({"child":{"value":"[REDACTED]"}})
+    );
+
+    let a = MutualA {
+        next: Some(Box::new(MutualB { next: None })),
+    };
+    assert_eq!(
+        a.redact_as_json(),
+        serde_json::json!({"next":{"next":null}})
+    );
+    let b = MutualB {
+        next: Some(Box::new(MutualA { next: None })),
+    };
+    assert_eq!(
+        b.redact_as_json(),
+        serde_json::json!({"next":{"next":null}})
+    );
+    assert_eq!(DisplayA { next: None }.redact_as_string(), r#"a "null""#);
+    assert_eq!(DisplayB { next: None }.redact_as_string(), r#"b "null""#);
 }

@@ -1,6 +1,6 @@
 //! Redact sensitive fields in logs, error messages and diagnostic JSON.
 //!
-//! Derive [`Sensitive`](derive@Sensitive) on a struct or enum. Put a policy
+//! Derive `Sensitive` on a struct or enum. Put a policy
 //! on a field once and enclosing types can reuse it without any attributes.
 //!
 //! ```
@@ -42,8 +42,8 @@
 //! with your own Serde implementation also uses the original data.
 //!
 //! Call `redact_as_string()` for compact JSON or `to_redacted()` to save
-//! the result for reuse. Choose [`SensitiveDisplay`](derive@SensitiveDisplay)
-//! for a formatted message or [`SensitiveDual`](derive@SensitiveDual) for
+//! the result for reuse. Choose `SensitiveDisplay`
+//! for a formatted message or `SensitiveDual` for
 //! both the message and structured fields.
 //!
 //! The default features enable policies and redaction. Enable `log`, `slog`
@@ -89,6 +89,7 @@
 // Allow some lints while testing
 #![cfg_attr(test, allow(clippy::non_ascii_literal, clippy::unwrap_used))]
 
+#[cfg(feature = "redaction")]
 pub use redactable_derive::{
     NotSensitive, NotSensitiveDisplay, Sensitive, SensitiveDisplay, SensitiveDual,
 };

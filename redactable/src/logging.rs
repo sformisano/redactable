@@ -47,6 +47,12 @@ pub use route::{__default_route, Route};
 pub use route::{SetSinkError, Sink, set_sink};
 
 #[doc(hidden)]
+#[cfg(any(feature = "log", feature = "slog"))]
+pub fn __field_key(key: &'static str) -> &'static str {
+    key.strip_prefix("r#").unwrap_or(key)
+}
+
+#[doc(hidden)]
 pub fn __text(value: &crate::RedactedValue) -> std::borrow::Cow<'_, str> {
     value.text_view()
 }

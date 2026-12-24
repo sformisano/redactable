@@ -21,7 +21,7 @@ macro_rules! __redactable_emit_log {
     ($level:ident, $destination:expr, [$($key:ident [$($mode:tt)?] ($value:expr)),+], $message:expr) => {
         $crate::log::__log!(
             $crate::log::__Level::$level,
-            $($key = $crate::__redactable_field!([$($mode)?] $value)),+; "{}", $message
+            $(($crate::logging::__field_key(::core::stringify!($key))) = $crate::__redactable_field!([$($mode)?] $value)),+; "{}", $message
         )
     };
 }

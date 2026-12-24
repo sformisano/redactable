@@ -47,6 +47,16 @@ pub(super) fn validate_positional_placeholders(placeholders: &[Placeholder]) -> 
     Ok(())
 }
 
+pub(super) fn reject_misplaced_template(attrs: &[Attribute]) -> Result<()> {
+    if let Some(attr) = attrs.iter().find(|attr| attr.path().is_ident("error")) {
+        return Err(Error::new(
+            attr.span(),
+            "put #[error(...)] on the struct or enum variant",
+        ));
+    }
+    Ok(())
+}
+
 pub(super) fn template_from_attrs(attrs: &[Attribute], span: Span) -> Result<LitStr> {
     if let Some(error) = error_template_from_attrs(attrs)? {
         return Ok(error);
@@ -61,23 +71,20 @@ pub(super) fn template_from_attrs(attrs: &[Attribute], span: Span) -> Result<Lit
 }
 
 fn error_template_from_attrs(attrs: &[Attribute]) -> Result<Option<LitStr>> {
-    for attr in attrs {
-        if !attr.path().is_ident("error") {
-            continue;
-        }
-        match &attr.meta {
-            Meta::List(list) => {
-                let error_lit: Result<LitStr> = syn::parse2(list.tokens.clone());
-                return error_lit
-                    .map(Some)
-                    .map_err(|_| Error::new(attr.span(), "expected #[error(\"...\")]"));
-            }
-            _ => {
-                return Err(Error::new(attr.span(), "expected #[error(\"...\")]"));
-            }
-        }
+    let mut templates = attrs.iter().filter(|attr| attr.path().is_ident("error"));
+    let Some(template) = templates.next() else {
+        return Ok(None);
+    };
+    if let Some(duplicate) = templates.next() {
+        return Err(Error::new(
+            duplicate.span(),
+            "multiple #[error(...)] templates",
+        ));
     }
-    Ok(None)
+    template
+        .parse_args()
+        .map(Some)
+        .map_err(|_| Error::new(template.span(), "expected #[error(\"...\")]"))
 }
 
 fn doc_template_from_attrs(attrs: &[Attribute]) -> Option<LitStr> {
@@ -115,8 +122,13 @@ pub(super) fn parse_placeholders(template: &LitStr) -> Result<Vec<Placeholder>> 
                 }
                 let mut inside = String::new();
                 let mut closed = false;
-                for next in chars.by_ref() {
+                while let Some(next) = chars.next() {
                     if next == '}' {
+                        // A closing brace can be the fill character before alignment.
+                        if inside.ends_with(':') && matches!(chars.peek(), Some('<' | '>' | '^')) {
+                            inside.push(next);
+                            continue;
+                        }
                         closed = true;
                         break;
                     }

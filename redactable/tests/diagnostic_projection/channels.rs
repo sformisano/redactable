@@ -79,6 +79,34 @@ fn direct_outputs_select_only_the_requested_dual_channel() {
     assert_eq!(view.redact_as_string(), "attempt 3");
     assert_eq!(retry.attempt.displays.get(), 1);
     assert_eq!(retry.attempt.serializations.get(), 1);
+
+    #[derive(Sensitive)]
+    struct Envelope {
+        retry: Box<Retry>,
+    }
+    #[derive(Sensitive)]
+    struct Forwarded<'a>(&'a Retry);
+
+    let envelope = Envelope {
+        retry: Box::new(retry),
+    };
+    let retry = envelope.retry.as_ref();
+    let wrapped = Forwarded(retry);
+    let list =
+        redactable::RedactedList::new(std::slice::from_ref(retry), std::num::NonZeroUsize::MIN);
+    let selected = json!({"attempt": 3, "token": "[REDACTED]"});
+    let cases: [(&dyn Redactable, Value); 3] = [
+        (&envelope, json!({"retry": selected})),
+        (&wrapped, selected.clone()),
+        (&list, json!({"items": [selected], "omitted": 0})),
+    ];
+    for (producer, expected) in cases {
+        retry.attempt.displays.set(0);
+        retry.attempt.serializations.set(0);
+        assert_eq!(producer.redact_as_json(), expected);
+        assert_eq!(retry.attempt.displays.get(), 0);
+        assert_eq!(retry.attempt.serializations.get(), 1);
+    }
 }
 
 #[test]

@@ -104,6 +104,36 @@ struct SelectedSummary {
     omitted_key: Option<OrderedMap>,
 }
 
+#[derive(Sensitive)]
+struct TupleRaw(String);
+
+#[derive(Sensitive)]
+struct TuplePolicy(#[sensitive(redactable::Email)] u32);
+
+#[derive(serde::Serialize, Sensitive)]
+#[serde(transparent)]
+struct TransparentRaw {
+    /// This comment must stay separate from the primary span.
+    transparent_raw: String,
+}
+
+#[derive(serde::Serialize, Sensitive)]
+#[serde(transparent)]
+struct TransparentPolicy {
+    /// This comment must stay separate from the primary span.
+    #[sensitive(redactable::Email)] // transparent_policy marker
+    transparent_policy: u32,
+}
+
+#[derive(SensitiveDual)]
+#[error("{0}")]
+struct DualTupleRaw(String);
+
+#[derive(serde::Serialize, SensitiveDual)]
+#[serde(transparent)]
+#[error("{dual_transparent}")]
+struct DualTransparent { #[sensitive(redactable::Email)] dual_transparent: u32 }
+
 fn main() {}
 "#;
     // Each name identifies one diagnostic at its declaration or policy call.
@@ -125,6 +155,15 @@ fn main() {}
         "TupleJson",
         "named_json",
         "recursive_json",
+    ];
+
+    const SINGLE_FIELDS: [&str; 6] = [
+        "struct TupleRaw(",
+        "struct TuplePolicy(",
+        "transparent_raw:",
+        "transparent_policy marker",
+        "struct DualTupleRaw(",
+        "dual_transparent:",
     ];
 
     const KEY_SITES: [&str; 5] = [
@@ -175,13 +214,10 @@ fn main() {}
         .output()
         .expect("fixture cargo check runs");
     assert!(!output.status.success(), "undeclared fields compiled");
-    let errors: Vec<_> = rustc_json::errors(&output.stdout)
-        .map(|message| {
-            message["rendered"]
-                .as_str()
-                .expect("rendered error")
-                .to_owned()
-        })
+    let diagnostics: Vec<_> = rustc_json::errors(&output.stdout).collect();
+    let errors: Vec<_> = diagnostics
+        .iter()
+        .map(|message| message["rendered"].as_str().expect("rendered error"))
         .collect();
     for field in UNDECLARED {
         let reports = errors.iter().filter(|error| error.contains(field)).count();
@@ -214,9 +250,32 @@ fn main() {}
             }
         }
     }
+    for field in SINGLE_FIELDS {
+        let line = SOURCE
+            .lines()
+            .position(|line| line.contains(field))
+            .unwrap()
+            + 1;
+        let reports = diagnostics
+            .iter()
+            .filter(|message| {
+                message["spans"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .any(|span| span["is_primary"] == true && span["line_start"] == line)
+            })
+            .count();
+        assert_eq!(
+            reports,
+            1,
+            "{field} has {reports} field-local errors:\n{}",
+            errors.join("\n")
+        );
+    }
     assert_eq!(
         errors.len(),
-        UNDECLARED.len() + JSON_FIELDS.len() + KEY_SITES.len(),
+        UNDECLARED.len() + JSON_FIELDS.len() + KEY_SITES.len() + SINGLE_FIELDS.len(),
         "unexpected error-level diagnostics:\n{}",
         errors.join("\n")
     );

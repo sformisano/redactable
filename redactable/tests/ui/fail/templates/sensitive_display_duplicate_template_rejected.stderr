@@ -1,0 +1,5 @@
+error: multiple #[error(...)] templates
+ --> tests/ui/fail/templates/sensitive_display_duplicate_template_rejected.rs:5:1
+  |
+5 | #[error(19)]
+  | ^

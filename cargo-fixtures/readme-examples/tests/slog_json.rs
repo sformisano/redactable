@@ -1,6 +1,6 @@
 use std::{fs, sync::Mutex};
 
-use redactable::{Secret, Sensitive, Redactable, logging::Sink};
+use redactable::{Redactable, Secret, Sensitive, logging::Sink};
 use serde::Serialize;
 use serde_json::{Value, json};
 use slog::{Drain, Logger};
@@ -42,7 +42,13 @@ fn checked_user_and_snapshot_reach_the_json_writer_with_request_context() {
         .map(|s| serde_json::from_str(s).unwrap())
         .collect();
     assert_eq!(records.len(), 2);
-    for (record, message) in records.iter().zip(["signed in", "snapshot"]) {
+    for (line, (record, message)) in output
+        .lines()
+        .zip(records.iter().zip(["signed in", "snapshot"]))
+    {
+        for key in ["msg", "level", "ts", "app", "request_id", "user"] {
+            assert_eq!(line.matches(&format!(r#""{key}":"#)).count(), 1, "{line}");
+        }
         assert_eq!(record["msg"], message);
         assert_eq!(record["app"], "auth");
         assert_eq!(record["request_id"], "r-42");

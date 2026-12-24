@@ -79,7 +79,7 @@ macro_rules! __redactable_emit_slog {
         $crate::slog::__log!(
             $destination, $crate::__redactable_emit_slog!(@level $level), "",
             "{}", $message;
-            $(::core::stringify!($key) => $crate::__redactable_emit_slog!(@field [$($mode)?] ($value))),*
+            $($crate::logging::__field_key(::core::stringify!($key)) => $crate::__redactable_emit_slog!(@field [$($mode)?] ($value))),*
         )
     }};
 }
@@ -251,7 +251,7 @@ pub trait SlogRedactedExt: Redactable {
 impl<T: Redactable + ?Sized> SlogRedactedExt for T {}
 
 #[doc(hidden)]
-pub fn __slog_serialize_not_sensitive<T: Redactable>(
+pub fn __slog_serialize_not_sensitive<T: Redactable + ?Sized>(
     value: &T,
     record: &Record<'_>,
     key: Key,

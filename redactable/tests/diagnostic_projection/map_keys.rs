@@ -154,3 +154,44 @@ fn collisions_cannot_silently_drop_entries_or_publish_partial_data() {
     redactable::__private::projection::buffered(&m, &mut buf);
     assert_eq!(serde_json::from_slice::<Value>(&buf).unwrap(), expected);
 }
+
+#[test]
+fn masking_keeps_producer_key_validation() {
+    #[derive(Eq, PartialEq, Ord, PartialOrd)]
+    enum InvalidKey {
+        Failing,
+        NonScalar,
+    }
+
+    impl redactable::PublicMapKey for InvalidKey {}
+    impl Serialize for InvalidKey {
+        fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+            match self {
+                Self::Failing => Err(serde::ser::Error::custom("synthetic key error")),
+                Self::NonScalar => [1_u8, 2].serialize(serializer),
+            }
+        }
+    }
+
+    #[derive(Sensitive)]
+    struct Report {
+        #[not_sensitive]
+        attempt: u32,
+        entries: BTreeMap<InvalidKey, Amount>,
+    }
+
+    #[derive(redactable::SensitiveDisplay)]
+    #[error("entries: {0}")]
+    struct Summary<T: Redactable>(T);
+
+    for key in [InvalidKey::Failing, InvalidKey::NonScalar] {
+        let report = Report {
+            attempt: 9,
+            entries: BTreeMap::from([(key, money(1))]),
+        };
+        assert_eq!(report.redact_as_json(), json!("[REDACTED]"));
+        assert_eq!(report.redact_as_string(), "[REDACTED]");
+        assert_eq!(report.to_redacted().json(), json!("[REDACTED]"));
+        assert_eq!(Summary(&report.entries).redact_as_string(), "[REDACTED]");
+    }
+}
