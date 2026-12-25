@@ -192,7 +192,7 @@ checksum = "985ede7b27e96936c369ba18787c9178af0ef38d130792fc88e936242a7071c4"
 
 [[package]]
 name = "redactable"
-version = "0.19.1"
+version = "0.20.0"
 dependencies = [
  "redactable-derive",
  "serde",
@@ -201,7 +201,7 @@ dependencies = [
 
 [[package]]
 name = "redactable-derive"
-version = "0.19.1"
+version = "0.20.0"
 dependencies = [
  "proc-macro-crate 2.0.2",
  "proc-macro2",
