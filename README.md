@@ -45,7 +45,7 @@ show what gets written to storage.
 
 ```toml
 [dependencies]
-redactable = "0.19"
+redactable = "0.20"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 ```
@@ -725,7 +725,7 @@ Enable the `log` feature to use the logger your application has installed.
 
 ```toml
 [dependencies]
-redactable = { version = "0.19", features = ["log"] }
+redactable = { version = "0.20", features = ["log"] }
 ```
 
 You can send both a structured field and a short description of the same

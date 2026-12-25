@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.20.0 - 2026-12-25
+
+### Migration from 0.19
+
+- Update `redactable` and `redactable-derive` together if you depend on both.
+  Enable `redaction` to import derives when default features are disabled.
+- The `tracing` feature requires `tracing` 0.1.43 or later. Checked fields
+  use the identifier without the `r#` prefix.
+- Keep one `#[error(...)]` template on each struct or enum variant that
+  needs one. Use positional placeholders for tuple fields.
+
+### Fixes
+
+- JSON output for wrapped values skips their text templates. Failed child
+  formatting discards the enclosing message and returns the redaction marker.
+- Masked producer maps still reject keys that fail serialization.
+- Derive errors point to the affected field. Cargo aliases that are Rust
+  keywords work in Edition 2024.
+- Checked logging handles raw identifiers consistently. Native slog JSON
+  fields accept approved unsized values, such as slices.
+
 ## 0.19.1 - 2026-12-12
 
 - The guide follows a mail delivery from the first field annotation to a
