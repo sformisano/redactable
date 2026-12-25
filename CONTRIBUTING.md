@@ -24,11 +24,13 @@ test that reproduces the behavior, then run the related feature combinations.
 
 For example, to check a change to collection redaction, start with the
 container tests and the policy declarations.
+Use Rust 1.97.0 for the contributor checks, as CI does.
+The compile-test snapshots depend on this version's diagnostic wording.
 
 ```sh
-cargo test --locked -p redactable --test diagnostic_projection containers::
-cargo test --locked -p redactable --test policy_admission
-cargo test --locked -p redactable --test ui_safety --all-features
+cargo +1.97.0 test --locked -p redactable --test diagnostic_projection containers::
+cargo +1.97.0 test --locked -p redactable --test policy_admission
+cargo +1.97.0 test --locked -p redactable --test ui_safety --all-features
 ```
 
 ### Compile tests
@@ -90,12 +92,12 @@ selected text, selected JSON and the actual backend record separately.
 Include empty and populated containers when shape or count can be private.
 
 ```sh
-cargo test --locked --doc --workspace --all-features
+cargo +1.97.0 test --locked --doc --workspace --all-features
 (
     export RUSTFLAGS="--cfg tracing_unstable" RUSTDOCFLAGS="--cfg tracing_unstable"
-    cargo test --locked --doc --workspace --all-features
-    cargo test --locked --manifest-path cargo-fixtures/readme-examples/Cargo.toml
-    cargo test --locked --manifest-path cargo-fixtures/readme-examples/Cargo.toml --doc --features preserve-order
+    cargo +1.97.0 test --locked --doc --workspace --all-features
+    cargo +1.97.0 test --locked --manifest-path cargo-fixtures/readme-examples/Cargo.toml
+    cargo +1.97.0 test --locked --manifest-path cargo-fixtures/readme-examples/Cargo.toml --doc --features preserve-order
 )
 ```
 
@@ -121,11 +123,11 @@ Run the default and all-feature suites and verify the documentation that
 will ship in the crates. The package check expects a clean checkout.
 
 ```sh
-cargo fmt --all -- --check
-cargo test --locked --workspace --all-targets
-cargo test --locked --workspace --all-targets --all-features
+cargo +1.97.0 fmt --all -- --check
+cargo +1.97.0 test --locked --workspace --all-targets
+cargo +1.97.0 test --locked --workspace --all-targets --all-features
 python3 .github/scripts/check-skill-links.py
-bash .github/scripts/verify-package-contents.sh
+RUSTUP_TOOLCHAIN=1.97.0 bash .github/scripts/verify-package-contents.sh
 ```
 
 When you change relative links, inspect the generated archive and update

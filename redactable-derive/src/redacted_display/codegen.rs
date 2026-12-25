@@ -21,10 +21,11 @@ pub(super) fn derive_struct_display(
     data: &DataStruct,
     attrs: &[Attribute],
     fresh: &mut FreshIdentAllocator,
+    projected_field_text: Option<&TokenStream>,
 ) -> Result<TokenStream> {
     let template = template_from_attrs(attrs, name.span())?;
     let fields = build_fields_from_syn(&data.fields, fresh)?;
-    let format_prelude = build_format_args(&template, &fields, fresh)?;
+    let format_prelude = build_format_args(&template, &fields, projected_field_text)?;
     let pattern = match data.fields {
         Fields::Named(_) => {
             let patterns = fields.iter().map(|field| {
@@ -62,7 +63,7 @@ pub(super) fn derive_enum_display(
         reject_variant_sensitivity_attrs(&variant.attrs)?;
         let template = template_from_attrs(&variant.attrs, variant.ident.span())?;
         let fields = build_fields_from_syn(&variant.fields, fresh)?;
-        let format_prelude = build_format_args(&template, &fields, fresh)?;
+        let format_prelude = build_format_args(&template, &fields, None)?;
         let variant_ident = &variant.ident;
         let pattern = match &variant.fields {
             Fields::Named(_) => {
@@ -103,72 +104,62 @@ pub(super) fn derive_enum_display(
     Ok(body)
 }
 
-#[allow(clippy::too_many_lines)]
 fn build_format_args(
     template: &LitStr,
     fields: &[FieldInfo<'_>],
-    fresh: &mut FreshIdentAllocator,
+    projected_field_text: Option<&TokenStream>,
 ) -> Result<TokenStream> {
     let placeholders = parse_placeholders(template)?;
     validate_positional_placeholders(&placeholders)?;
-    let mut named_args: BTreeMap<String, (Ident, Ident, &'_ FieldInfo<'_>)> = BTreeMap::new();
-    let mut positional_args: Vec<Option<(Ident, &'_ FieldInfo<'_>)>> = Vec::new();
+    let mut named_args = BTreeMap::new();
+    let mut positional_args = Vec::new();
+    let mut selected_fields = BTreeMap::new();
 
     for placeholder in placeholders {
-        match placeholder.key {
+        let field = match placeholder.key {
             PlaceholderKey::Named(name) => {
-                let field = fields
+                let key = canonical_name(&name);
+                let (field, ident) = fields
                     .iter()
-                    .find(|field| canonical_name(&field.ident) == canonical_name(&name))
+                    .find_map(|field| {
+                        let ident = field.ident.as_ref()?;
+                        (canonical_name(ident) == key).then_some((field, ident))
+                    })
                     .ok_or_else(|| {
                         Error::new(
                             placeholder.span,
                             format!("unknown field `{name}` in format string"),
                         )
                     })?;
-                named_args.entry(canonical_name(&name)).or_insert_with(|| {
-                    (
-                        fresh.fresh_with_ident("__redacted_", &field.ident),
-                        field.ident.clone(),
-                        field,
-                    )
-                });
+                let binding = &field.binding;
+                named_args.insert(key, quote!(#ident = #binding));
+                field
             }
             PlaceholderKey::Index(index) => {
-                if positional_args.len() <= index {
-                    positional_args.resize_with(index + 1, || None);
-                }
                 let field = fields.get(index).ok_or_else(|| {
                     Error::new(
                         placeholder.span,
                         format!("unknown positional field index {index} in format string"),
                     )
                 })?;
-                let arg_ident = fresh.fresh(&format!("__redacted_{index}"));
-                positional_args[index].get_or_insert((arg_ident, field));
+                if positional_args.len() <= index {
+                    positional_args.resize(index + 1, None);
+                }
+                positional_args[index] = Some(&field.binding);
+                field
             }
-        }
+        };
+        selected_fields.insert(field.binding.to_string(), field);
     }
 
-    let mut prelude_bindings = Vec::new();
-    let mut positional_idents = Vec::new();
-    let mut named_pairs = Vec::new();
-
-    for (_, (arg_ident, name_ident, field)) in named_args {
-        let expr = redacted_expr_for_field(field);
-        prelude_bindings.push(quote! {
-            let #arg_ident = #expr;
-        });
-        named_pairs.push(quote! { #name_ident = #arg_ident });
-    }
-
-    for (arg_ident, field) in positional_args.into_iter().flatten() {
-        let expr = redacted_expr_for_field(field);
-        prelude_bindings.push(quote! {
-            let #arg_ident = #expr;
-        });
-        positional_idents.push(arg_ident);
-    }
+    let prelude_bindings = selected_fields.into_values().map(|field| {
+        let binding = &field.binding;
+        let expr = projected_field_text
+            .map_or_else(|| redacted_expr_for_field(field), |text| quote!(#text?));
+        quote!(let #binding = #expr;)
+    });
+    let positional_idents: Vec<_> = positional_args.into_iter().flatten().collect();
+    let named_pairs: Vec<_> = named_args.into_values().collect();
 
     let format_args = match (positional_idents.is_empty(), named_pairs.is_empty()) {
         (true, true) => quote! { ::core::format_args!(#template) },

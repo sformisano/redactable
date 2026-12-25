@@ -271,11 +271,12 @@ let output = counts.redact_as_json();
 assert_eq!(output.as_object().unwrap().values().next().unwrap(), "[REDACTED]");
 ```
 
-Without key masking, producer maps accept strings, booleans and JSON integers
-representable as `i64` or `u64`. Invalid or duplicate rendered keys discard
-the staged record. With `mask-map-keys` producer maps assign distinct
-`[REDACTED-KEY-0]`, `[REDACTED-KEY-1]` and subsequent labels by iteration
-position. Key admission stays the same. Never use these labels for correlation.
+Producer maps accept strings, booleans and JSON integers representable as
+`i64` or `u64`. Invalid keys discard the staged record in both configurations.
+Without masking, duplicate rendered keys also discard the record.
+With `mask-map-keys`, producer maps assign distinct `[REDACTED-KEY-0]`,
+`[REDACTED-KEY-1]` and subsequent labels by iteration position.
+Never use these labels for correlation.
 
 The feature also masks map keys wherever raw Serde enters structured output,
 including public fields, `NotSensitive` and `BypassJsonRedaction`. Typed
@@ -409,9 +410,9 @@ formatting. For a `SensitiveDual` record, `redact_as_json()` skips the
 record's template and `redact_as_string()` selects the template.
 
 References, `Box`, `Rc` and `Arc` forward direct calls to the inner producer.
-When nested in structured records, they can use an inner snapshot.
-A long chain of boxed nodes can repeatedly copy each subtree, with cost
-growing quadratically in the depth. Use a bounded view for deep trees.
+When nested in structured records, they request the inner producer's JSON.
+A long chain of boxed nodes can repeatedly copy each subtree.
+Use a bounded view for deep trees.
 These pointers appear as a marker in a containing record's `Debug`.
 Pointers to slices use the collection implementation and visit each item.
 
@@ -435,10 +436,10 @@ and failures in the receiving backend remain outside the guarantee.
 | Feature | Effect |
 | --- | --- |
 | `policy` | Built-in text policies and policy trait |
-| `redaction` | Producers, adapters and field policies. Enabled by default with `policy` |
+| `redaction` | Derives, producers, adapters and field policies. Enabled by default with `policy` |
 | `json` | Enables `redaction`, which already includes JSON |
 | `mask-map-keys` | Protect structured map keys at entry |
-| `log`, `slog`, `tracing` | Enable the corresponding checked and native integrations |
+| `log`, `slog`, `tracing` | Enable the corresponding checked and native integrations. The tracing integration requires `tracing` 0.1.43 or later |
 | `tracing-valuable` | Enable tracing's structured integration with unstable tracing |
 | `testing` | With `redaction`, enable the shape assertion helper |
 | `ip-address` | Typed IP and socket policy |

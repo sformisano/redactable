@@ -30,8 +30,8 @@ pub(crate) fn crate_root() -> TokenStream {
 /// Cargo permits aliases that are Rust keywords. Those aliases must be emitted as
 /// raw identifiers (`r#type`) in generated paths.
 pub(crate) fn dependency_crate_ident(name: &str) -> Ident {
-    syn::parse_str::<Ident>(name)
-        .or_else(|_| syn::parse_str::<Ident>(&format!("r#{name}")))
+    syn::parse_str::<Ident>(&format!("r#{name}"))
+        .or_else(|_| syn::parse_str::<Ident>(name))
         .unwrap_or_else(|_| Ident::new("__redactable_invalid_dependency_alias", Span::call_site()))
 }
 
@@ -61,6 +61,7 @@ mod crate_alias_tests {
     #[test]
     fn keyword_dependency_alias_becomes_raw_identifier() {
         assert_eq!(dependency_crate_ident("type").to_string(), "r#type");
-        assert_eq!(dependency_crate_ident("renamed").to_string(), "renamed");
+        assert_eq!(dependency_crate_ident("gen").to_string(), "r#gen");
+        assert_eq!(dependency_crate_ident("renamed").to_string(), "r#renamed");
     }
 }

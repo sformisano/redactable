@@ -46,10 +46,21 @@ fn check_serde(attrs: &[syn::Attribute], owner: bool) -> syn::Result<bool> {
     Ok(transparent)
 }
 
+fn check_transparency(input: &DeriveInput) -> syn::Result<bool> {
+    let transparent = check_serde(&input.attrs, true)?;
+    if transparent && !matches!(&input.data, Data::Struct(body) if body.fields.len() == 1) {
+        return Err(syn::Error::new_spanned(
+            &input.ident,
+            "transparency requires one field",
+        ));
+    }
+    Ok(transparent)
+}
+
 pub(crate) struct Projection {
     pub(crate) snapshot: Tokens,
-    pub(crate) text: Tokens,
-    pub(crate) method: Tokens,
+    pub(crate) field_text: Option<Tokens>,
+    pub(crate) methods: Tokens,
 }
 
 pub(crate) fn expand(
@@ -64,43 +75,66 @@ pub(crate) fn expand(
         serializer: &serializer,
         mode: &mode,
     };
-    let transparent = check_serde(&input.attrs, true)?;
-    if transparent && !matches!(&input.data, Data::Struct(body) if body.fields.len() == 1) {
-        return Err(syn::Error::new_spanned(
-            &input.ident,
-            "transparency requires one field",
-        ));
-    }
+    let transparent = check_transparency(input)?;
     let owner = &input.ident;
     let mut arms = vec![];
-    let mut text = quote!(#root::__private::projection::compact(self));
+    let mut field_text = None;
     let mut snapshot = quote!(#root::__private::projection::snapshot(self));
+    let mut json = quote!(#root::__private::projection::json(self));
+    let mut body = None;
     match &input.data {
-        Data::Struct(body) => {
-            arms.push(walk.arm(fresh, owner, None, &body.fields, transparent)?);
-            if transparent || matches!(&body.fields, Fields::Unnamed(f) if f.unnamed.len() == 1) {
-                let field = body.fields.iter().next().expect("single field");
+        Data::Struct(fields) => {
+            if transparent || matches!(&fields.fields, Fields::Unnamed(f) if f.unnamed.len() == 1) {
+                let field = fields.fields.iter().next().expect("single field");
+                check_serde(&field.attrs, false)?;
                 let member = field
                     .ident
                     .as_ref()
                     .map_or_else(|| quote!(0), |id| quote!(#id));
                 let ty = &field.ty;
-                match parse_field_strategy(&field.attrs)? {
+                let strategy = parse_field_strategy(&field.attrs)?;
+                let field_span = match &strategy {
+                    Strategy::Policy(policy) => policy.span(),
+                    _ => ty.span(),
+                };
+                // Give each channel's bound check the same source location so rustc
+                // reports one error at the field instead of one per generated method.
+                let span = proc_macro2::Span::call_site().located_at(field_span);
+                let root = crate_path_at(&root, span);
+                let selected = match strategy {
                     Strategy::WalkDefault => {
-                        snapshot = quote!(<#ty as #root::Redactable>::to_redacted(&self.#member));
-                        text = quote!(<#ty as #root::Redactable>::redact_as_string(&self.#member));
+                        Some((quote!(#ty), quote_spanned!(span=> &self.#member)))
                     }
-                    Strategy::Policy(p) => {
-                        snapshot =
-                            quote!(#root::__private::projection::selected::<#p,#ty>(&self.#member));
-                        text = quote!(<#p as #root::RedactionPolicy<#ty>>::redact(&self.#member).into_owned());
+                    Strategy::Policy(policy) => {
+                        let ty = quote_spanned!(span=> #root::__private::projection::Field::<#policy, #ty>);
+                        let value = quote_spanned!(span=> &#ty::new(
+                            &self.#member, #root::__private::projection::Mode::Diagnostic
+                        ));
+                        Some((ty, value))
                     }
-                    Strategy::NotSensitive => {}
+                    Strategy::NotSensitive => None,
+                };
+                if let Some((ty, value)) = selected {
+                    snapshot =
+                        quote_spanned!(span=> <#ty as #root::Redactable>::to_redacted(#value));
+                    field_text = Some(
+                        quote_spanned!(span=> <#ty as #root::Redactable>::__redactable_text(#value)),
+                    );
+                    json =
+                        quote_spanned!(span=> <#ty as #root::Redactable>::redact_as_json(#value));
+                    body = Some(
+                        quote_spanned!(span=> <#ty as #root::Redactable>::__serialize_redacted(
+                            #value, #serializer, #mode
+                        )),
+                    );
                 }
             }
+            if body.is_none() {
+                arms.push(walk.arm(fresh, owner, None, &fields.fields, transparent)?);
+            }
         }
-        Data::Enum(body) => {
-            for (index, v) in (0u32..).zip(&body.variants) {
+        Data::Enum(data) => {
+            for (index, v) in (0u32..).zip(&data.variants) {
                 check_serde(&v.attrs, false)?;
                 reject_variant_sensitivity_attrs(&v.attrs)?;
                 arms.push(walk.arm(fresh, owner, Some((&v.ident, index)), &v.fields, false)?);
@@ -108,12 +142,18 @@ pub(crate) fn expand(
         }
         Data::Union(_) => return Err(syn::Error::new_spanned(owner, "unions unsupported")),
     }
-    let body = if arms.is_empty() {
-        quote!(match *self {})
-    } else {
-        quote!(match self {#(#arms),*})
-    };
-    let method = quote! {
+    let body = body.unwrap_or_else(|| {
+        if arms.is_empty() {
+            quote!(match *self {})
+        } else {
+            quote!(match self {#(#arms),*})
+        }
+    });
+    let methods = quote! {
+        fn redact_as_json(&self) -> #root::__private::Value {
+            #json
+        }
+
         fn __serialize_redacted<#ser: #root::__private::serde::Serializer>(
             &self, #serializer: #ser, #mode: #root::__private::projection::Mode
         ) -> ::core::result::Result<#ser::Ok, #ser::Error> where Self: ::core::marker::Sized {
@@ -122,9 +162,19 @@ pub(crate) fn expand(
     };
     Ok(Projection {
         snapshot,
-        text,
-        method,
+        field_text,
+        methods,
     })
+}
+
+fn crate_path_at(root: &Tokens, span: proc_macro2::Span) -> Tokens {
+    root.clone()
+        .into_iter()
+        .map(|mut token| {
+            token.set_span(span);
+            token
+        })
+        .collect()
 }
 
 struct Walk<'a> {
@@ -192,10 +242,13 @@ impl Walk<'_> {
                 let m = method("serialize_unit_struct", "serialize_unit_variant");
                 (quote!(), quote!(#serializer.#m(#name, #extra)))
             }
-            Fields::Named(_) if transparent => (
-                quote!({#(#pattern),*}),
-                quote!( #root::__private::serde::Serialize::serialize(&#(#expr)*, #serializer)),
-            ),
+            Fields::Named(_) if transparent => {
+                let span = fields.iter().next().expect("single field").ty.span();
+                (
+                    quote!({#(#pattern),*}),
+                    quote_spanned!(span=> #root::__private::serde::Serialize::serialize(&#(#expr)*, #serializer)),
+                )
+            }
             Fields::Named(_) => {
                 let m = method("serialize_struct", "serialize_struct_variant");
                 let tr = method("SerializeStruct", "SerializeStructVariant");

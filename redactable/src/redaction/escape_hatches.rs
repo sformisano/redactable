@@ -1,6 +1,8 @@
 //! Explicit disclosure at a single observation boundary.
-use super::output::{Redactable, RedactedValue, format_text, projection::public_snapshot};
-use crate::REDACTED_PLACEHOLDER;
+use super::output::{
+    Redactable, RedactedValue, format_text,
+    projection::{public_compact, public_snapshot},
+};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use std::fmt::{Debug, Display, Formatter, Result as FmtResult};
 
@@ -105,9 +107,11 @@ where
     T: Display,
 {
     fn to_redacted(&self) -> RedactedValue {
-        RedactedValue::from_text(
-            format_text(format_args!("{}", self.0)).unwrap_or_else(|_| REDACTED_PLACEHOLDER.into()),
-        )
+        RedactedValue::from_text(self.redact_as_string())
+    }
+
+    fn __redactable_text(&self) -> Result<String, std::fmt::Error> {
+        format_text(format_args!("{}", self.0))
     }
 }
 
@@ -190,10 +194,11 @@ where
     T: Debug,
 {
     fn to_redacted(&self) -> RedactedValue {
-        RedactedValue::from_text(
-            format_text(format_args!("{:?}", self.0))
-                .unwrap_or_else(|_| REDACTED_PLACEHOLDER.into()),
-        )
+        RedactedValue::from_text(self.redact_as_string())
+    }
+
+    fn __redactable_text(&self) -> Result<String, std::fmt::Error> {
+        format_text(format_args!("{:?}", self.0))
     }
 }
 
@@ -243,6 +248,10 @@ where
 {
     fn to_redacted(&self) -> RedactedValue {
         public_snapshot(self.0)
+    }
+
+    fn __redactable_text(&self) -> Result<String, std::fmt::Error> {
+        public_compact(self.0)
     }
 }
 

@@ -126,7 +126,7 @@ fn checked_levels_send_declared_fields_and_preserve_the_call_site() {
     };
     let source_line = line!() + 1;
     checked_info!(
-        user, outcome = Outcome { accepted: true }, cached = &saved,
+        user, r#type = Outcome { accepted: true }, cached = &saved,
         data = select(), selected_display:% = select(), selected_debug:? = select(),
         text = BypassDisplayRedaction("public text"),
         display:% = status.bypass_display(), status = status.bypass_json(),
@@ -151,7 +151,7 @@ fn checked_levels_send_declared_fields_and_preserve_the_call_site() {
     assert_eq!(
         first.fields,
         json!({
-            "user": expected_user, "outcome": {"accepted": true}, "cached": expected_user,
+            "user": expected_user, "type": {"accepted": true}, "cached": expected_user,
             "data": {"label": "selected", "secret": "[REDACTED]"},
             "selected_display": "selected: [REDACTED]", "selected_debug": "selected: [REDACTED]",
             "text": {"message": "public text"}, "display": "200", "status": 200,

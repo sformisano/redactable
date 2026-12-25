@@ -1,7 +1,7 @@
 use redactable::{Redactable, Secret, SensitiveDisplay};
 
 #[derive(SensitiveDisplay)]
-#[error("token {token:*>12} mirror {token:$<12}")]
+#[error("token {token:*>12} mirror {token:$<12} brace {token:}<12}")]
 struct FillChars {
     #[sensitive(Secret)]
     token: String,
@@ -13,6 +13,6 @@ fn main() {
     };
     assert_eq!(
         value.redact_as_string(),
-        "token **[REDACTED] mirror [REDACTED]$$"
+        "token **[REDACTED] mirror [REDACTED]$$ brace [REDACTED]}}"
     );
 }

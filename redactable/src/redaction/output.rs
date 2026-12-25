@@ -285,6 +285,17 @@ macro_rules! forward {
                 T::redact_as_json(self)
             }
 
+            fn __serialize_redacted<S: Serializer>(
+                &self,
+                s: S,
+                mode: Mode,
+            ) -> Result<S::Ok, S::Error> {
+                match mode {
+                    Mode::Debug => s.serialize_str(REDACTED_PLACEHOLDER),
+                    Mode::Diagnostic => T::redact_as_json(self).serialize(s),
+                }
+            }
+
             fn __redactable_text(&self) -> Result<String, fmt::Error> {
                 T::__redactable_text(self)
             }

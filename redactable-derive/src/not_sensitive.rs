@@ -110,6 +110,9 @@ fn expand(input: DeriveInput, display: bool) -> Result<TokenStream> {
                 fn to_redacted(&self) -> #root::RedactedValue {
                     #root::Redactable::to_redacted(&#root::BypassDisplayRedaction(self))
                 }
+                fn __redactable_text(&self) -> ::core::result::Result<::std::string::String, ::core::fmt::Error> {
+                    #root::Redactable::__redactable_text(&#root::BypassDisplayRedaction(self))
+                }
             }
         }
     } else {
@@ -120,6 +123,9 @@ fn expand(input: DeriveInput, display: bool) -> Result<TokenStream> {
             impl #ig #root::__private::DeclaredNotSensitive for #name #tg #wc {}
             impl #ig #root::Redactable for #name #tg #wc {
                 fn to_redacted(&self) -> #root::RedactedValue { #root::__private::declared_json(self) }
+                fn __redactable_text(&self) -> ::core::result::Result<::std::string::String, ::core::fmt::Error> {
+                    #root::Redactable::__redactable_text(&#root::BypassJsonRedaction(self))
+                }
                 fn __serialize_redacted<#ser: #root::__private::serde::Serializer>(
                     &self, #s: #ser, _: #root::__private::projection::Mode,
                 ) -> ::core::result::Result<#ser::Ok, #ser::Error> {

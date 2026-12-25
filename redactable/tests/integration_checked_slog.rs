@@ -198,7 +198,7 @@ fn nested_and_queued_fields_use_the_same_declared_projection() {
         let public = ["web", "app"];
         let invalid_keys = BTreeMap::from([((1, 2), SECRET)]);
         redactable::warn!(sink: &sink,
-            account = &saved,
+            r#type = &saved,
             selected:% = &producer,
             debug:? = &producer,
             comment = BypassDisplayRedaction("reviewed"),
@@ -217,7 +217,7 @@ fn nested_and_queued_fields_use_the_same_declared_projection() {
     assert_eq!(
         Value::Object(fields.live.clone()),
         json!({
-            "account": {"label": "sign-in", "secret": "[REDACTED]"},
+            "type": {"label": "sign-in", "secret": "[REDACTED]"},
             "selected": "sign-in: [REDACTED]", "debug": "sign-in: [REDACTED]",
             "comment": {"message": "reviewed"}, "detail": "\"public\"",
             "roles": ["web", "app"], "absent": null, "failed": "[REDACTED]"

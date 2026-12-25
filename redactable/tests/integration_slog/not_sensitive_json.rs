@@ -1,6 +1,6 @@
 use crate::log_redacted;
 use crate::slog_capture::{CapturedValue, CapturingSerializer, serialize_to_capture};
-use redactable::BypassJsonRedaction;
+use redactable::{BypassJsonRedaction, NotSensitive, Redactable};
 use serde::Serialize;
 
 #[test]
@@ -44,4 +44,21 @@ fn works_with_to_redacted() {
     let json = log_redacted(&BypassJsonRedaction(&value)).json();
     assert_eq!(json["id"], 99);
     assert_eq!(json["label"], "ok");
+}
+
+#[test]
+fn emits_unsized_public_values() {
+    #[derive(Serialize, NotSensitive)]
+    #[serde(transparent)]
+    struct Public<T: ?Sized>(T);
+
+    let data = Public([3_u16, 5]);
+    let slice: &Public<[u16]> = &data;
+    let expected = serde_json::json!([3, 5]);
+    let mut serializer = CapturingSerializer::new();
+    serialize_to_capture(&slice, "public", &mut serializer);
+    assert_eq!(slice.redact_as_json(), expected);
+    assert!(
+        matches!(serializer.get("public"), Some(CapturedValue::Serde(json)) if json == expected)
+    );
 }
